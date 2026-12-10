@@ -27,6 +27,7 @@ the linked sources before building anything that depends on a number.
 | 07 | [07-architecture-netlify.md](07-architecture-netlify.md) | What is the architecture for a static Netlify site plus Netlify Functions? Covers limits, Blobs, environment variables, headers and the World Bank sample-data proxy. |
 | 08 | [08-agent-console-security.md](08-agent-console-security.md) | How does the Agent Console list `.claude/agents`, chat through a Function, propose code changes and commit only after the user clicks Approve? Covers login, the token, the path allow-list, rate and spend limits, and long jobs. |
 | 09 | [09-testing-and-accessibility.md](09-testing-and-accessibility.md) | What is the test strategy (unit, golden, E2E on mobile, LLM evals) and the accessibility target (WCAG 2.2 AA)? |
+| — | [expert-roster.md](expert-roster.md) | Which expert agents design, build, test, deploy and run Mise (and its Agent Console), and which skills they share? |
 | 10 | [10-sample-data-world-bank.md](10-sample-data-world-bank.md) | How do we pull free sample datasets from the World Bank Indicators API (no key)? |
 
 ## Product pillars (from the brief)
