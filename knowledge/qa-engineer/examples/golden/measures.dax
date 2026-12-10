@@ -1,0 +1,3 @@
+Total Revenue [VND] = SUM('Sales ''Q1'''[Revenue [VND]]])
+Rows = COUNTROWS('Sales ''Q1''')
+Avg Revenue [VND] per Row = DIVIDE([Total Revenue [VND]]], [Rows])

@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "module": "nodenext",
+    "target": "es2022",
+    "allowJs": true,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "*/examples/**/*.mts",
+    "*/examples/**/*.ts"
+  ],
+  "exclude": [
+    "**/fixtures/**",
+    "**/node_modules/**"
+  ]
+}

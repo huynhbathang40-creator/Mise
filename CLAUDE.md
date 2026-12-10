@@ -33,6 +33,14 @@ preloaded into each agent through its `skills:` field.
 | `netlify-engineer` | sonnet | Netlify Free plan hosting, Functions, Blobs, env vars, deploys |
 | `frontend-engineer` | sonnet | React app shell, routing, state, i18n, components |
 
+## Knowledge
+
+Every agent has `knowledge/<agent-name>/` with `docs/` (notes from the official documentation, each with its
+source link and retrieval date) and `examples/` (small worked examples that were run and pass). Every agent file
+has a **Before you answer** section: read the whole knowledge folder first and prefer it over memory. Run all
+examples with `node knowledge/_harness/run-all.cjs` (after `npm ci` in `knowledge/_harness`). See
+`knowledge/README.md`. Only `meta-agent` edits `knowledge/`; it is on the Agent Console's deny list.
+
 ## How the team works
 
 - **The orchestrator runs the experts in parallel.** For any multi-step goal, use the
@@ -77,7 +85,7 @@ preloaded into each agent through its `skills:` field.
 
 ## Editing the team
 
-Only `meta-agent` changes `.claude/agents/` and `.claude/skills/`, and it does so here in
+Only `meta-agent` changes `.claude/agents/`, `.claude/skills/` and `knowledge/`, and it does so here in
 Claude Code. These paths are on the Agent Console's deny list, so agents can never change
 their own prompts or permissions from `/agents`. Keep `docs/expert-roster.md` in sync with the
 agents.

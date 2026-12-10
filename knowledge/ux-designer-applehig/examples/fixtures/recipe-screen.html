@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Công thức làm sạch</title>
+<style>
+  :root { font-size: 100%; }
+  body { margin: 0; font: 1.0625rem/1.3 system-ui, sans-serif; color: #1C1C1E; background: #F2F2F7;
+         padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(88px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+  h1 { font-size: 2.125rem; margin: 16px; }
+  ul { list-style: none; margin: 0 16px; padding: 0; }
+  li { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 4px 4px 4px 16px; margin-bottom: 12px; }
+  li span { flex: 1; overflow-wrap: anywhere; }
+  button { font: inherit; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 0; background: #E5E5EA; color: #1C1C1E; }
+  button.destructive { color: #A1180F; }
+  [role=status] { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+                  display: flex; gap: 12px; align-items: center; background: #1C1C1E; color: #fff; padding: 8px 8px 8px 16px; border-radius: 14px; }
+  [role=status][hidden] { display: none; }
+  [role=status] button { background: #3A3A3C; color: #fff; }
+</style></head>
+<body>
+<h1>Công thức làm sạch</h1>
+<ul id="steps">
+  <li><span>Xoá 12 dòng trùng lặp</span><button class="destructive" aria-label="Xoá bước: Xoá 12 dòng trùng lặp">Xoá</button></li>
+  <li><span>Chuẩn hoá ngày tháng sang yyyy-mm-dd</span><button class="destructive" aria-label="Xoá bước: Chuẩn hoá ngày tháng">Xoá</button></li>
+</ul>
+<div role="status" aria-live="polite" hidden><span id="msg"></span><button id="undo">Hoàn tác</button><button id="close" aria-label="Đóng thông báo">✕</button></div>
+<script>
+  // Delete with Undo; the notice stays until the person closes it (no auto-dismiss timer: HIG Cognitive).
+  const status = document.querySelector('[role=status]'); let last = null;
+  document.getElementById('steps').addEventListener('click', (e) => {
+    const b = e.target.closest('button.destructive'); if (!b) return;
+    const li = b.closest('li'); last = { li, next: li.nextSibling }; li.remove();
+    document.getElementById('msg').textContent = 'Đã xoá bước.'; status.hidden = false; document.getElementById('undo').focus();
+  });
+  document.getElementById('undo').onclick = () => { document.getElementById('steps').insertBefore(last.li, last.next); status.hidden = true; last.li.querySelector('button').focus(); };
+  document.getElementById('close').onclick = () => { status.hidden = true; };
+</script>
+</body></html>

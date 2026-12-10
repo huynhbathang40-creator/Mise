@@ -1,0 +1,67 @@
+# Agent knowledge
+
+Each agent in `.claude/agents/` has its own folder here. Every agent file tells it to **read its whole
+folder before answering and to prefer it over memory**.
+
+```
+knowledge/<agent-name>/
+  docs/       notes taken from the official documentation, each with its source link and retrieval date
+  examples/   2-3 small worked examples that show what good looks like; every runnable one passes
+knowledge/_harness/   shared test runner: node_modules, a static server, a DuckDB-WASM browser runner
+```
+
+All notes were retrieved on **2026-12-10**. Only the `meta-agent` edits this folder (it is on the Agent
+Console's deny list, like `.claude/`).
+
+## Run the examples
+
+```bash
+cd knowledge/_harness && npm ci && cd ../..
+node knowledge/_harness/run-all.cjs            # all 44 examples, about a minute
+node knowledge/_harness/run-all.cjs qa-engineer  # one agent
+(cd knowledge && node_modules/.bin/tsc -p .)   # typecheck the TypeScript examples
+```
+
+Needs Node 22, Playwright with Chromium, and Python 3 with PyYAML. `knowledge/node_modules` is a
+symlink to `_harness/node_modules`. Nothing calls a paid API: the Claude and GitHub examples use local
+mock servers, and the World Bank examples use saved responses.
+
+## Index
+
+| Agent | Official sources in `docs/` | Examples (all run and pass) |
+|---|---|---|
+| orchestrator | Claude Code subagents (parallel runs, limits, fresh context) | handoff parser, parallel wave planner, commit-message check |
+| meta-agent | Claude Code subagents + skills (frontmatter, preloading, silent failures) | team linter run on the real `.claude/`, linter catches 8 planted mistakes, a model agent + skill |
+| software-architect | Nygard's ADR format; Mise module boundaries (TypeScript API) | boundary checker (engine can't reach the network), ADR linter with a worked ADR chain |
+| data-profiling-engineer | DuckDB-WASM, SheetJS | profile a messy CSV, XLSX → DuckDB, recipe replay |
+| dataviz-designer | Apache ECharts handbook/API | modular ECharts with aria, auto-pick rules, DuckDB cross-filter |
+| bi-expert | Microsoft DAX and Power Query M references; Tableau calculated fields | DAX with expected values, IQR fences = Power Query, Tableau fields |
+| insight-writer | MDN Intl.NumberFormat/DateTimeFormat; Claude structured outputs | placeholder + no-digit validator, en/vi formatting, Show-your-work SQL in DuckDB |
+| worldbank-api-integrator | World Bank Indicators API v2 | all pages → CSV, cached proxy Function, pivot wide in DuckDB |
+| pwa-mobile-expert | MDN + web.dev: manifest, installability, service workers, iOS/Android install | manifest check, offline shell on Pixel 7, install-UX decision |
+| security-privacy-expert | OWASP CSP + LLM prompt injection; GitHub fine-grained PAT; Supabase JWT | strict CSP still runs DuckDB and blocks exfiltration, path guard, super_admin JWT check |
+| agent-console-engineer | Claude API (Messages, models, streaming, tools, caching); GitHub Git Data API | atomic Approve commit with race handling, streamed chat + tool + cache with the real SDK, agents index |
+| netlify-engineer | Netlify Functions, limits, env vars, headers, Blobs, rate limits | job store with ETags on a real Blobs server, Function config + headers, netlify.toml check |
+| frontend-engineer | Vite env and modes; MDN postMessage + transferables | worker RPC with transfer, real Vite build proves secrets stay out of the bundle |
+| ui-designer-appleliquid-glass | Apple HIG Materials (Liquid Glass), Color, Typography, Accessibility | token contrast in 4 appearances, glass fallbacks on iPhone 13 |
+| ux-designer-applehig | Apple HIG Accessibility, Layout | flow checker (no dead ends, undo, recovery copy), 44 pt targets + 200% text + Undo on phones |
+| qa-engineer | Playwright emulation, axe-core | axe on iPhone/Pixel, vi-VN + dark + reduced motion, golden files |
+
+## Things the examples found (now written into the notes)
+
+- DuckDB-WASM: without `'wasm-unsafe-eval'` in the CSP, instantiation **hangs** rather than throws;
+  `SUMMARIZE` percentages are DECIMAL and arrive as unscaled integers unless cast to DOUBLE.
+- The npm `@duckdb/duckdb-wasm` used here is 1.32.0 while duckdb.org lists 2.0.1 as stable: check before pinning.
+- Claude TypeScript SDK 1.20.0 sends the key as `authorization: Bearer`, not `x-api-key`: redact both in logs.
+- Netlify Blobs: every write replaces metadata (carry it forward); Free plan has 2 rate-limit rules;
+  env-var scopes are Pro-only, so on Free every env var is visible to the build.
+- Insight validator: placeholder names (`{p1}`) contain digits, so strip them before checking for
+  numbers; Vietnamese "không", "một", "năm", "ba" are everyday words and must not count as numbers.
+- Liquid Glass-style surfaces: at 72% opacity secondary labels fall to about 3.1:1 over contrasting
+  content; Mise's regular glass is 85%. Playwright's `emulateMedia` can't emulate reduced transparency
+  (use CDP `Emulation.setEmulatedMedia`).
+- TypeScript 7 (native) has no JS compiler API; tools that read imports use TypeScript 5 under the
+  alias `typescript-api`.
+- Claude Code silently ignores unknown frontmatter fields and missing preloaded skills: the
+  meta-agent's linter catches both.
+- Agent Console deny list now also covers `CLAUDE.md`, `knowledge/**` and `docs/decisions.md`.

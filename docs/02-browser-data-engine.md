@@ -71,7 +71,7 @@ Additional checks per column (each kept as a named SQL snippet so "Show your wor
 | Check | SQL idea |
 |---|---|
 | Missing (incl. pseudo-nulls) | `COUNT(*) FILTER (WHERE c IS NULL OR trim(c::VARCHAR) IN ('', 'NA', 'N/A', 'null', '-', '#N/A'))` |
-| Exact duplicate rows | `SELECT COUNT(*) - COUNT(DISTINCT row_hash) FROM (SELECT hash(COLUMNS(*)) ...)` or `SELECT COUNT(*) FROM (SELECT *, COUNT(*) OVER (PARTITION BY COLUMNS(*)) n FROM raw) WHERE n > 1` |
+| Exact duplicate rows | `SELECT (SELECT count(*) FROM raw) - (SELECT count(*) FROM (SELECT DISTINCT * FROM raw))`. Do not use `count(DISTINCT (COLUMNS(*)))` or `hash(COLUMNS(*))`: `COLUMNS(*)` expands to one expression per column, not one per row (verified in `knowledge/data-profiling-engineer/examples/01-profile-messy-csv.mjs`). |
 | Key duplicates | Duplicates on an ID-like column (name matches `id|code|mã` and approx_unique ≈ count) |
 | Wrong type | On the varchar copy: share of non-null values where `TRY_CAST(c AS DOUBLE) IS NULL` versus the share that parses, and the same for `DATE`/`TIMESTAMP` with common VN/US formats (`strptime(c, ['%d/%m/%Y','%m/%d/%Y','%Y-%m-%d'])`). Flag "mostly numeric stored as text" and "decimal comma". |
 | Inconsistent categories | `lower(trim(c))` distinct count < raw distinct count, which signals casing or whitespace variants |
@@ -188,8 +188,8 @@ Notes:
   the file monthly. Better still, emit it as a Power Query parameter in the PBIP/TMDL kit (04).
 - **Percentile semantics differ** between DuckDB `quantile_cont` and M `List.Percentile` defaults.
   Use `quantile_cont` (linear interpolation) and pass `[PercentileMode=PercentileMode.ExcelInc]`
-  in M. Test both on the same fixtures with golden files (09). *(verify the exact option name in
-  the M reference.)*
+  in M (ExcelInc is also M's default, per the List.Percentile reference). Verified in
+  `knowledge/bi-expert/examples/02-iqr-fences-match-power-query.md`.
 - The generator is **template-based TypeScript**, not an LLM. Every op has one emitter
   function and a golden-file test.
 

@@ -18,7 +18,7 @@ Reference: https://learn.microsoft.com/en-us/powerquery-m/ · mapping table in `
   dates/decimal comma → `Table.TransformColumnTypes(prev, {{"C", type date}}, "vi-VN")` (culture);
   `dedupe` → `Table.Distinct(prev[, {"Key"}])`; `standardize_case` → `Text.Upper`;
   median fill → `List.Median(List.RemoveNulls(prev[C]))` + `Table.ReplaceValue`;
-  IQR cap → `List.Percentile(vals, 0.25, [PercentileMode=PercentileMode.ExcelInc])` *(verify option name)*.
+  IQR cap → `List.Percentile(vals, 0.25, [PercentileMode=PercentileMode.ExcelInc])` (option name verified on Microsoft Learn; `ExcelInc` is the default and matches DuckDB `quantile_cont`, see `knowledge/bi-expert/`).
 - **Quoting:** step names and column names with spaces/special chars use `#"Name"`; escape `"` as `""`.
   Each recipe step becomes one named M step (`#"s3 Parse Order Date"`), referencing the previous one.
 - M is case-sensitive; types are `type text|number|date|datetime|logical`; `null` not `NULL`.

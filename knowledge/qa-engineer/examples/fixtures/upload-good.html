@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mise: Tải tệp lên</title>
+<style>
+  body { font: 17px/1.4 system-ui, sans-serif; color: #1c1c1e; background: #fff; margin: 0; padding: 16px; }
+  button, .pick { min-width: 44px; min-height: 44px; padding: 10px 16px; font-size: 17px; color: #fff; background: #0a5bd6; border: 0; border-radius: 12px; }
+  .hint { color: #4a4a4f; }
+  /* native file inputs render ~21px tall: give them a 44px box (caught by example 01) */
+  input[type=file] { min-height: 44px; display: block; margin: 8px 0; }
+  :focus-visible { outline: 3px solid #0a5bd6; outline-offset: 2px; }
+</style></head>
+<body>
+<main>
+  <h1>Chuẩn bị dữ liệu</h1>
+  <p class="hint">Tệp của bạn chỉ được xử lý trên thiết bị này.</p>
+  <label for="file">Chọn tệp CSV hoặc Excel</label>
+  <input id="file" type="file" accept=".csv,.xlsx">
+  <button type="button" id="sample">Dùng dữ liệu mẫu</button>
+  <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Biểu tượng Mise" width="44" height="44">
+</main>
+</body></html>

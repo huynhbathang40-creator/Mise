@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mise example runner</title>
+<script>/* Bundlers (Vite) replace process.env.NODE_ENV in ECharts' ESM build; the bare harness needs a shim. */
+window.process = { env: { NODE_ENV: "production" } };</script>
+<script type="importmap">{"imports":{
+  "apache-arrow":"/node_modules/apache-arrow/Arrow.dom.mjs",
+  "tslib":"/node_modules/tslib/tslib.es6.mjs",
+  "flatbuffers":"/node_modules/flatbuffers/mjs/flatbuffers.js",
+  "xlsx":"/node_modules/xlsx/xlsx.mjs",
+  "echarts/":"/node_modules/echarts/",
+  "zrender/":"/node_modules/zrender/"
+}}</script>
+<script type="module">
+// Boots DuckDB-WASM exactly like the app will (self-hosted bundles, worker), then runs ?ex=<module>.
+import * as duckdb from '/node_modules/@duckdb/duckdb-wasm/dist/duckdb-browser.mjs';
+const B = '/node_modules/@duckdb/duckdb-wasm/dist/';
+const MANUAL_BUNDLES = {
+  mvp: { mainModule: B + 'duckdb-mvp.wasm', mainWorker: B + 'duckdb-browser-mvp.worker.js' },
+  eh:  { mainModule: B + 'duckdb-eh.wasm',  mainWorker: B + 'duckdb-browser-eh.worker.js' },
+};
+try {
+  const ex = new URLSearchParams(location.search).get('ex');
+  const mod = await import(ex);
+  let db = null;
+  if (mod.needsDuckDB !== false) {
+    const bundle = await duckdb.selectBundle(MANUAL_BUNDLES);
+    db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(bundle.mainWorker));
+    await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+  }
+  window.result = await mod.default({ duckdb, db });
+} catch (e) { window.result = { error: String(e && e.stack || e) }; }
+</script>

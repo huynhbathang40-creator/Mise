@@ -17,7 +17,7 @@ Fixed: static site + Functions only for Claude, GitHub and the World Bank proxy;
 | Background Function (`-background` suffix) | 15 min, returns 202, retried after 1 then 2 min on error |
 | Scheduled Function | 30 s |
 | Blobs | eventual consistency by default, `consistency: "strong"` opt-in; keys ≤ 600 B, metadata ≤ 2 KB; `onlyIfMatch`/`onlyIfNew` for safe writes |
-| `config.rateLimit` | per-Function rate limit *(verify availability on Free; fallback: per-IP counters in Blobs)* |
+| `config.rateLimit` | per-Function rate limit; Free plan: **2 rules per project**, per domain + IP, windowSize ≤ 180 s, enforcement can lag ~10 s. Use them on `/api/insights` and `/api/agents/chat`; other routes use Blobs counters (`knowledge/netlify-engineer/`) |
 | `context.waitUntil` | finish logging after the response |
 
 ## Functions in Mise

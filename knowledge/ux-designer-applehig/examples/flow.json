@@ -1,0 +1,19 @@
+{
+  "$comment": "Mise main flow as a state machine. Every screen states its primary action, its way back, and its loading/empty/error variants.",
+  "start": "home",
+  "screens": {
+    "home":      { "primary": "pickFile", "back": null, "states": ["empty"], "next": { "pickFile": "parsing", "sample": "parsing" } },
+    "parsing":   { "primary": "cancel", "back": "home", "states": ["loading", "error"], "next": { "done": "score", "fail": "home", "cancel": "home" }, "progress": true },
+    "score":     { "primary": "autoClean", "back": "home", "states": ["error"], "next": { "autoClean": "preview", "learn": "learn", "dashboard": "dashboard" } },
+    "learn":     { "primary": "close", "back": "score", "states": [], "next": { "close": "score" } },
+    "preview":   { "primary": "apply", "back": "score", "states": ["loading", "error"], "next": { "apply": "dashboard", "discard": "score" }, "progress": true },
+    "dashboard": { "primary": "starterKit", "back": "score", "states": ["loading", "empty", "error"], "next": { "starterKit": "kit", "recipe": "recipe" }, "progress": true },
+    "recipe":    { "primary": "save", "back": "dashboard", "states": ["empty", "error"], "next": { "save": "dashboard", "delete": "dashboard" },
+                   "destructive": { "delete": "undo" } },
+    "kit":       { "primary": "download", "back": "dashboard", "states": ["loading", "error"], "next": { "download": "kit" }, "progress": true }
+  },
+  "copy": {
+    "parsing.error": { "en": "We couldn't read this file. Try saving it as CSV (UTF-8) and pick it again.", "vi": "Không đọc được tệp này. Hãy lưu lại dưới dạng CSV (UTF-8) rồi chọn lại." },
+    "home.empty": { "en": "Pick a CSV or Excel file, or try a World Bank sample. Your file stays on this device.", "vi": "Chọn tệp CSV hoặc Excel, hoặc thử dữ liệu mẫu của Ngân hàng Thế giới. Tệp của bạn chỉ ở trên thiết bị này." }
+  }
+}

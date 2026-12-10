@@ -12,8 +12,8 @@ user-invocable: false
 2. **Path lists, enforced server-side** when a proposal is stored **and** again at Approve:
    ```ts
    const ALLOW = ["src/**", "tests/**", "docs/**", "public/locales/**"];
-   const DENY  = [".claude/**", "netlify/**", "netlify.toml", ".github/**", "package.json",
-                  "package-lock.json", "scripts/**", ".env*", "**/*.pem", "vite.config.*"];
+   const DENY  = [".claude/**", "CLAUDE.md", "knowledge/**", "docs/decisions.md", "netlify/**", "netlify.toml", ".github/**", "package.json",
+                  "package-lock.json", "scripts/**", "**/.env*", "**/*.pem", "vite.config.*"];
    ```
    Normalize paths (reject `..`, absolute, backslashes, NUL). DENY wins. Caps: 20 files, 200 KB, UTF-8.
    Changes to denied paths (Functions, build, deps, CI, agent prompts) go through a normal human

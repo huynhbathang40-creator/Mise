@@ -102,7 +102,11 @@ There is no database and no user accounts for end users. Everything user-specifi
 
 ## Cost and abuse controls for public Functions
 
-1. `config.rateLimit` per IP on `/api/insights` and `/api/worldbank`.
+1. `config.rateLimit` (per domain + IP) on `/api/insights` and `/api/agents/chat`: the Free plan allows
+   **2 code-based rules per project**, so they go on the two paths that spend Anthropic money.
+   `/api/worldbank` gets a per-IP counter in Blobs plus its 24 h cache; the other `/api/agents/*`
+   routes are behind the Supabase `super_admin` check (verified 2026-12-10, see
+   `knowledge/netlify-engineer/docs/functions-limits-config.md`).
 2. Payload validation with zod and a size cap (about 20 KB) before any Claude call.
 3. **Daily global budget** in Blobs (`budget/2026-12-10` → tokens used, strong consistency,
    `onlyIfMatch` ETag loop). When exceeded, return `{fallback: true}`, which means template insights.

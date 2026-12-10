@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>worker rpc</title>
+<script type="module">
+import { createClient } from './client.js';
+const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+const api = createClient(worker);
+window.run = async () => {
+  const bytes = new TextEncoder().encode('a,b,c\n1,2,3\n4,5,6\n7,8,9\n').buffer;
+  const before = bytes.byteLength;
+  const p = api.call('profile', { name: 'x.csv', bytes }, [bytes]);    // transfer, don't copy
+  const afterSend = bytes.byteLength;                                    // detached: 0
+  const result = await p;
+  let threw = false; try { new Uint8Array(bytes)[0] = 1; } catch { threw = true; }
+  const [r1, r2, r3] = await Promise.all([1, 2, 3].map((n) =>
+    api.call('profile', { name: `f${n}.csv`, bytes: new TextEncoder().encode('h\n' + 'x\n'.repeat(n)).buffer })));
+  let err; try { await api.call('fail', {}); } catch (e) { err = { name: e.name, message: e.message }; }
+  let unknown; try { await api.call('__proto__', {}); } catch (e) { unknown = e.message; }
+  return { before, afterSend, result, threw, parallel: [r1.rows, r2.rows, r3.rows], err, unknown, pending: api.pendingCount() };
+};
+</script>

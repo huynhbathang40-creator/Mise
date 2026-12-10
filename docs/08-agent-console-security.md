@@ -121,12 +121,15 @@ A job's output is always proposals, never commits.
 ### Path allow-list (server-side, before storing a proposal *and* before commit)
 ```ts
 const ALLOW = ["src/**", "tests/**", "docs/**", "public/locales/**"];
-const DENY  = [".claude/**", "netlify/**", "netlify.toml", ".github/**", "package.json",
-               "package-lock.json", "scripts/**", ".env*", "**/*.pem", "vite.config.*"];
+const DENY  = [".claude/**", "CLAUDE.md", "knowledge/**", "docs/decisions.md", "netlify/**", "netlify.toml", ".github/**", "package.json",
+               "package-lock.json", "scripts/**", "**/.env*", "**/*.pem", "vite.config.*"];
 ```
 - Why DENY: changing Functions, build config, dependencies, CI or agent prompts could exfiltrate
   secrets at build or run time, or let an agent widen its own permissions. Changes there go
   through a normal human PR.
+- `CLAUDE.md`, `knowledge/**` and `docs/decisions.md` are denied too: agents are told to trust their
+  knowledge folder over memory and the decisions over everything, so editing them would be
+  self-modification by another route (added 2026-12-10).
 - Normalize paths (`posix.normalize`, reject `..`, absolute paths, backslashes, NUL, and leading `/`).
   Match with a glob library. Limit to 20 files and 200 KB per proposal, text files only (UTF-8 check).
 - Optional content checks: block strings like `ANTHROPIC_API_KEY`, `process.env`, `Netlify.env`,
