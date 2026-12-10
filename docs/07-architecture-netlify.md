@@ -1,5 +1,7 @@
 # 07: Architecture: static Netlify site + Netlify Functions
 
+> Owner decisions: same site serves `/agents` (D1), Deploy Previews off (D2), **Netlify Free plan** (D10). See [decisions.md](decisions.md).
+
 ## Overview
 
 ```
@@ -47,7 +49,7 @@ There is no database and no user accounts for end users. Everything user-specifi
 ```
 /                      Vite app
 ├─ src/
-│  ├─ app/             UI (routes: /, /clean, /dashboard, /kit, /learn, /console)
+│  ├─ app/             UI (routes: /, /clean, /dashboard, /kit, /learn, /agents)
 │  ├─ engine/          worker: duckdb, sheetjs, profiler, score, recipe (ops → SQL / M), starschema, dax, tableau
 │  ├─ insights/        candidate queries, validator, templates (en, vi)
 │  ├─ charts/          rules + ECharts option builders
@@ -55,7 +57,7 @@ There is no database and no user accounts for end users. Everything user-specifi
 ├─ netlify/functions/
 │  ├─ insights.mts     public, rate-limited, Haiku
 │  ├─ worldbank.mts    public, cached proxy
-│  └─ console/         admin only (08): agents.mts, chat.mts, job-background.mts, proposals.mts, approve.mts
+│  └─ agents/          owner only, Supabase super_admin (08): agents.mts, chat.mts, job-background.mts, proposals.mts, approve.mts
 ├─ .claude/agents/*.md agent definitions (read at build into agents.json)
 ├─ tests/              vitest, golden/, e2e/ (playwright)
 ├─ docs/               this research
@@ -114,8 +116,8 @@ There is no database and no user accounts for end users. Everything user-specifi
 | Context | Purpose | Secrets |
 |---|---|---|
 | Production (`main`) | Public app | `ANTHROPIC_API_KEY` (insights workspace) |
-| Deploy previews | PR review | Insights key with a low spend limit, or none (templates only) |
-| Agent Console | Admin functions | `ANTHROPIC_AGENT_KEY`, `GITHUB_TOKEN`, `CONSOLE_ALLOWED_USERS`. **Production context only.** Deploy previews must never get the GitHub token. |
+| Deploy previews | **Turned off (D2).** Approve commits straight to `main`. | none |
+| Agent Console | Admin functions | `ANTHROPIC_AGENT_KEY`, `GITHUB_TOKEN`, `SUPABASE_URL`, `SUPABASE_JWKS_URL` (or anon key for `getUser`). **Production context only.** |
 
 ## Decisions
 

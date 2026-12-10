@@ -1,0 +1,83 @@
+# Mise: guide for Claude Code
+
+Mise ("mise en place") is an installable PWA on Netlify. It preps messy CSV/Excel files for
+Power BI and Tableau: a Health Score with Learn mode, one-click Auto-Clean, an auto dashboard,
+EN/VI insights with "Show your work" SQL, a reusable Cleaning Recipe (exports to Power Query M)
+and a Starter Kit download. Files are processed **in the browser only**.
+
+**Read first:** `docs/decisions.md` (the owner's decisions; they override everything), then
+`docs/README.md` (research index) and `docs/expert-roster.md` (the team).
+
+## The team
+
+The project is run by 16 expert subagents in `.claude/agents/`. Each one has a model, a
+personality and a set of skills. Skills live in `.claude/skills/<skill-name>/SKILL.md` and are
+preloaded into each agent through its `skills:` field.
+
+| Agent | Model | Role |
+|---|---|---|
+| `orchestrator` | opus | Runs the team: plans, runs experts in parallel, routes handoffs, commits to `main`, reports |
+| `meta-agent` | opus | Builds and improves the agents and skills |
+| `software-architect` | opus | Module boundaries, contracts, ADRs, design reviews |
+| `data-profiling-engineer` | sonnet | DuckDB-WASM engine, parsing, Health Score, Auto-Clean, recipes |
+| `dataviz-designer` | sonnet | Chart auto-pick, dashboard, ECharts |
+| `bi-expert` | sonnet | Star schema, Power Query M, DAX, Tableau calcs, Starter Kit |
+| `insight-writer` | sonnet | EN/VI insights (code numbers, Haiku phrasing), Learn mode, UI copy |
+| `worldbank-api-integrator` | sonnet | World Bank samples via a cached proxy Function |
+| `pwa-mobile-expert` | sonnet | Installable, offline PWA on iPhone and Android |
+| `security-privacy-expert` | opus | Privacy promise, CSP, secrets, auth, agent safety; release gate |
+| `agent-console-engineer` | opus | `/agents`: chat, jobs, proposals, Approve → commit to `main` |
+| `ui-designer-appleliquid-glass` (Sable) | sonnet | Liquid Glass-style visual design system |
+| `ux-designer-applehig` (Wren) | sonnet | Apple HIG flows, interaction, accessibility-first UX |
+| `qa-engineer` | sonnet | Tests, E2E on phones, axe, cross-tool checks; release sign-off |
+| `netlify-engineer` | sonnet | Netlify Free plan hosting, Functions, Blobs, env vars, deploys |
+| `frontend-engineer` | sonnet | React app shell, routing, state, i18n, components |
+
+## How the team works
+
+- **The orchestrator runs the experts in parallel.** For any multi-step goal, use the
+  `orchestrator` agent, or run the session as it: `claude --agent orchestrator`. It splits the
+  work by owner and launches every task whose inputs are ready at the same time. It runs tasks
+  one after another only when one really depends on another.
+- **Agents hand work to each other through the orchestrator.** Experts do not call each other
+  and do not have the `Agent` tool. Each expert ends its work with a **Handoff block** (skill
+  `team-handoff`): status, files changed, decisions, the next agent and task, open questions and
+  verification. The orchestrator reads the block, routes the next tasks and tracks them.
+- **Review gates:**
+  - Security & Privacy reviews any change to data flow, Functions, auth, secrets, dependencies
+    or the Agent Console.
+  - QA signs off before a release.
+  - The Architect reviews structural changes.
+- **Git:** everything is committed and pushed to **`main`**. This is the owner's standing rule.
+  The orchestrator commits verified work. Commit messages describe the change and never name a
+  model.
+
+## Fixed decisions (summary; full list in `docs/decisions.md`)
+
+- Static PWA on Netlify, **Free plan**. All file processing happens in the browser: DuckDB-WASM,
+  single-threaded, in a worker.
+- **Netlify Functions only for the Claude API, GitHub and the whitelisted World Bank proxy.**
+  There are no other servers, and Netlify Blobs is the only server state.
+- Only the schema and aggregates are sent to the AI. The app keeps the "What we send" panel and
+  the AI-off toggle.
+- Insights: `claude-haiku-5-5` by default, `claude-sonnet-5-5` only as a fallback, and template
+  sentences when neither works. Numbers come from code. There is no paid LLM eval; the owner
+  reviews the Vietnamese.
+- **Agent Console** is at `/agents` on the same site, behind a Supabase login with the
+  `super_admin` role only. Chat uses each agent's own model. A separate Anthropic workspace
+  holds the console key and has a spend limit.
+- **Approve** makes one atomic Git Data API commit straight to `main`: no branch, no deploy
+  preview, no Promote step. Deploy Previews are off. GitHub access uses a fine-grained PAT (this
+  repo only, Contents: read and write, 90-day expiry), with server-side allow/deny path lists.
+- Starter Kit v1 ships copy-paste text files only. PBIP/TMDL and `.tds` are on the roadmap.
+- v1 has no chat Q&A and no warehouse connectors: files and World Bank samples only.
+- Soft size limits are shown in the UI: 50 MB CSV / 10 MB XLSX on mobile.
+- Stack: Vite + TypeScript + React, vite-plugin-pwa, SheetJS, Apache ECharts, Netlify Blobs.
+- No end-user accounts. **No pricing or payment pages anywhere.**
+
+## Editing the team
+
+Only `meta-agent` changes `.claude/agents/` and `.claude/skills/`, and it does so here in
+Claude Code. These paths are on the Agent Console's deny list, so agents can never change
+their own prompts or permissions from `/agents`. Keep `docs/expert-roster.md` in sync with the
+agents.

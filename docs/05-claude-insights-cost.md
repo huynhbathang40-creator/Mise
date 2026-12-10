@@ -53,12 +53,12 @@ Privacy Mode means **only schema + aggregates**:
 | Model | ID | Price in / out per 1M tokens | Use |
 |---|---|---|---|
 | **Claude Haiku 5.5** | `claude-haiku-5-5` | $0.10 / $0.50 (prompts ≤ 100K tokens) | **Default for insight phrasing.** Short structured task, high volume. |
-| Claude Sonnet 5.5 | `claude-sonnet-5-5` | $2 / $10 | Fallback if the eval shows Haiku's Vietnamese is not natural enough, or for refusals |
+| Claude Sonnet 5.5 | `claude-sonnet-5-5` | $2 / $10 | **Fallback only** (validation failure after retry, refusal, or owner review finds Haiku's Vietnamese not natural enough) |
 | Claude Opus 5.5 | `claude-opus-5-5` | $4 / $20 | Agent Console only (08). Not for per-file insights. |
 
 (Prices from the Anthropic model table cached 2026-11-03. Re-check https://platform.claude.com/docs/en/about-claude/pricing before launch.)
 
-The choice of Haiku must be **confirmed with a small eval** (09): 50 fixture datasets, native-speaker
+**Decision D4:** Haiku is the default **without a paid eval for now**. The owner (native speaker) reviews a fixed sample sheet of EN/VI sentences instead. *(Original proposal, deferred:)* confirm with a small eval (09): 50 fixture datasets, native-speaker
 rating of VI sentences, plus the automatic number-leak check. If Haiku fails the quality bar,
 switch the default to Sonnet 5.5. The cost difference is about $0.02 per file (table below).
 
@@ -143,7 +143,7 @@ reject more than about 20 KB, and run the digit validator on the server too.)
 
 - Code computes every number and keeps the SQL. Claude only writes placeholder templates. A digit
   validator rejects anything else, and there is a template fallback.
-- Default model `claude-haiku-5-5` (≈ $0.001 per file), confirmed by an EN + VI eval. Fallback
+- Default model `claude-haiku-5-5` (≈ $0.001 per file), with placeholder templates, the digit validator and template fallback; Vietnamese reviewed by the owner (paid eval deferred, D4). Fallback
   `claude-sonnet-5-5`.
 - Cached system prompt, structured outputs, effort low.
 - Privacy: schema + aggregates only, PII-column labels masked, small-cell suppression, a

@@ -13,7 +13,7 @@
 | E2E | **Playwright** with `--trace off` by default | Projects: `Mobile Safari` (iPhone 15), `Mobile Chrome` (Pixel 7), Desktop Chrome. Flows: upload CSV/XLSX → score → Auto-Clean → before/after → dashboard filters → insights (mocked API) → Show your work → download kit (assert zip contents) → recipe export/import → replay. Offline: load, go offline, process a local file. |
 | PWA | Playwright | `manifest.webmanifest` has the required fields and 192/512/maskable icons. The service worker registers. An offline reload works. Install-hint logic for iOS. (Lighthouse 12 has no PWA category.) |
 | Performance / limits | Playwright + fixtures (1 MB, 10 MB, 50 MB CSV; 2 MB, 10 MB XLSX) | Time to score and peak memory (`performance.measureUserAgentSpecificMemory` where available). Sets the soft limits in 02. Run on real devices before release (iPhone + mid-range Android). |
-| LLM eval | Script (run manually or nightly, **costs money**, needs approval) | 50 fixture fact-sets: (a) number-leak rate must be 0 after validation, (b) placeholder coverage, (c) native-speaker rating of VI and EN sentences (1–5) on a sample. Haiku 5.5 vs Sonnet 5.5 decides the default model (05). |
+| LLM eval | **Deferred (D4).** Owner reviews Vietnamese sample sheet instead. If revived: script (manual, **costs money**, needs approval) | 50 fixture fact-sets: (a) number-leak rate must be 0 after validation, (b) placeholder coverage, (c) native-speaker rating of VI and EN sentences (1–5) on a sample. Haiku 5.5 vs Sonnet 5.5 decides the default model (05). |
 | Security | CI | Secret scan of `dist/` (`sk-ant-`, `github_pat_`), `npm audit`, CSP header test, a test that console Functions return 401 without auth |
 
 ### Fixtures (`tests/fixtures/`)
@@ -55,8 +55,8 @@ Messy datasets that cover every issue type:
 
 1. `npm ci` → typecheck → lint (incl. jsx-a11y) → Vitest (unit + golden + property)
 2. Build → secret scan of `dist/` → Playwright (mobile + desktop projects, axe) against `vite preview`
-3. Netlify deploy preview → smoke E2E against the preview URL
-4. LLM eval: manual trigger only (costs money)
+3. Push to `main` → Netlify production build (runs the same tests + secret scan; a failure never publishes) → smoke E2E against production; rollback on failure (Deploy Previews off, D2)
+4. LLM eval: deferred (D4)
 
 ## Decisions
 
@@ -64,7 +64,7 @@ Messy datasets that cover every issue type:
   emitter must be snapshot-tested.
 - Playwright on iPhone and Pixel profiles + axe-core. Real-device checks before release.
 - WCAG 2.2 AA with table fallbacks for every chart and EN + VI `lang` handling.
-- The LLM number-leak eval gates any change to the insight prompt or model.
+- The free digit/placeholder validator tests gate any change to the insight prompt or model; the owner re-reviews the VI sample sheet.
 
 ## Sources
 

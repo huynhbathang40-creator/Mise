@@ -1,0 +1,33 @@
+---
+name: architecture-decisions
+description: "Write architecture decision records (ADRs) and run design reviews for Mise within the fixed owner decisions."
+when_to_use: "Use when making or reviewing a structural choice (module boundaries, data flow, contracts, new dependency, new Function)."
+user-invocable: false
+---
+
+# Architecture decisions and design reviews
+
+## Fixed by the owner (docs/decisions.md): do not re-open
+Static PWA on Netlify · all file processing in the browser (DuckDB-WASM in a worker) · Functions
+only for Claude, GitHub and the World Bank proxy · Supabase Auth only for `/agents` · Netlify Blobs
+the only server state · Vite + TS + React, vite-plugin-pwa, SheetJS, ECharts · Free plan.
+
+## ADR format (`docs/adr/NNNN-title.md`)
+```markdown
+# NNNN: <title>
+Status: proposed | accepted | superseded by NNNN
+Context: <forces, constraints, links to docs/decisions.md>
+Decision: <one paragraph>
+Consequences: <good, bad, follow-ups>
+Alternatives considered: <short>
+```
+
+## Design review checklist
+- Does any user row or cell leave the browser? (Must not. Only schema + aggregates to `/api/insights`.)
+- Is a new server, database or third-party script introduced? (Not allowed without an owner decision.)
+- Module boundaries: `engine/` (worker, pure, no React) · `gen/` (pure emitters: SQL, M, DAX,
+  Tableau) · `app/` (React UI) · `netlify/functions/` (thin, validated, rate-limited).
+- Contracts are typed (TypeScript types + zod at Function boundaries) and versioned
+  (`mise_recipe: 1`).
+- Fits mobile memory budgets (docs/02 soft limits) and Netlify limits (60 s sync, 15 min background).
+- Testable: golden files for emitters, E2E path on iPhone/Pixel profiles.

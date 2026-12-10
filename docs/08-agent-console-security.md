@@ -1,8 +1,13 @@
 # 08: Agent Console (chat with agents, Approve-to-commit)
 
+> **Owner decisions D1, D2, D3, D5 ([decisions.md](decisions.md)) override the options below:** the console
+> is on the same site at `/agents`, protected by Supabase login (`super_admin` only); Approve commits
+> straight to `main` (no branch, preview or Promote); auth uses a fine-grained PAT (this repo only,
+> Contents R/W, 90 days); and chat uses each agent's own model.
+
 ## What it does
 
-A page inside the deployed app at `/console`, for the **owner only**, that:
+A page inside the deployed app at `/agents`, for the **owner only**, that:
 1. Lists every agent in `.claude/agents/*.md` with its **name, model and personality**.
 2. Lets the owner **chat** with any agent. The Claude API is called only from a Netlify Function,
    and the key lives in an environment variable.
@@ -29,12 +34,12 @@ You are a meticulous data engineer... (system prompt = "personality")
   the prompts may describe internals.
 - "Personality" in the UI = `description` + the first paragraph of the body. The full prompt
   is used as the `system` prompt when chatting.
-- Map `model` aliases to API model IDs: `opus` → `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`,
-  `haiku` → `claude-haiku-5-5`, `inherit`/missing → `claude-opus-5-5` (the current default). Show the resolved ID.
+- **Chat uses each agent's own model from its file (D5).** Map `model` aliases to API model IDs: `opus` → `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`,
+  `haiku` → `claude-haiku-5-5`, `inherit`/missing → `claude-sonnet-5-5` (cheapest safe default for the console). Show the resolved ID.
 
 ## 2. Chat
 
-- `POST /api/console/chat` is a **streaming** Function (60 s, 20 MB). It proxies Claude streaming events
+- `POST /api/agents/chat` is a **streaming** Function (60 s, 20 MB). It proxies Claude streaming events
   (SSE) to the browser with `client.messages.stream(...)`. System = the agent prompt (cache it with
   `cache_control`), messages = the conversation held in the browser (sent each turn) or stored in Blobs
   under the session id.
@@ -57,8 +62,8 @@ A multi-step tool loop can exceed the **60 s** streaming limit. Pattern:
 | Step | Mechanism |
 |---|---|
 | Short chat turn (≤ about 45 s) | The streaming Function directly |
-| Long task ("implement feature X") | `POST /api/console/jobs` creates `jobs/{id}` in Blobs (strong consistency) and invokes **`job-background`** (background Function, **15 min**). It returns 202 + the job id. |
-| Progress | The background Function runs the tool loop and, after each model turn, appends events to `jobs/{id}` (or `jobs/{id}/events/{n}` to avoid write races). The UI **polls** `GET /api/console/jobs/{id}` every 2–3 s (sync Function, strong reads). |
+| Long task ("implement feature X") | `POST /api/agents/jobs` creates `jobs/{id}` in Blobs (strong consistency) and invokes **`job-background`** (background Function, **15 min**). It returns 202 + the job id. |
+| Progress | The background Function runs the tool loop and, after each model turn, appends events to `jobs/{id}` (or `jobs/{id}/events/{n}` to avoid write races). The UI **polls** `GET /api/agents/jobs/{id}` every 2–3 s (sync Function, strong reads). |
 | More than 15 min | Checkpoint the conversation in Blobs every turn. If the job nears 13 min, save and **re-invoke itself** (a new background invocation continues from the checkpoint), up to a max-turns cap. Use server-side **compaction** (beta) or context editing for very long loops. |
 | Cancellation | The UI sets `jobs/{id}.cancel = true`. The loop checks it between turns. |
 | Retries | Background functions auto-retry on error (after 1 min, then 2 min). Make the job **idempotent**: resume from the checkpoint, never duplicate proposals (`onlyIfNew` keys). |
@@ -69,7 +74,7 @@ A job's output is always proposals, never commits.
 
 1. The UI shows each proposal as a **diff** (fetch the current file from GitHub and diff client-side).
    It shows the path list, rationale, agent, model and token cost.
-2. The owner clicks **Approve** → `POST /api/console/approve {proposalId, expectedBaseSha}`.
+2. The owner clicks **Approve** → `POST /api/agents/approve {proposalId, expectedBaseSha}`.
 3. The Function **re-checks everything server-side**: auth, CSRF/origin, proposal status `pending`,
    path allow-list, size and count limits, and that `main` has not moved (`expectedBaseSha`). If it has
    moved, the proposal is shown as "stale, re-run".
@@ -82,37 +87,36 @@ A job's output is always proposals, never commits.
 5. Netlify continuous deployment builds on push to `main` → production redeploy. (If the repo is
    not linked, POST to a **build hook** instead.) Record `{commitSha, deployUrl}` on the proposal
    (status `committed`).
-6. **Safer variant (recommended default):** commit to a branch `agent/<proposal-id>`. Netlify
-   builds a **deploy preview** (branch deploy). The owner checks it, then clicks **Promote**,
-   which fast-forwards `main` (or merges via `POST /repos/{o}/{r}/merges`). Rollback = Netlify
-   instant rollback, or a revert commit.
+6. **No branch, no deploy preview, no Promote (D2).** Deploy Previews are turned off in Netlify.
+   Safeguards instead: the deny list, size/count caps, the diff review, a secret scan and the test
+   suite in the Netlify build (a failed build never publishes, so production keeps the last good
+   deploy), and **rollback** = Netlify instant rollback plus a revert commit made the same way.
 
 ## 5. Security
 
-### Login (who can use the console)
-- End users never need an account. Only `/console` and `/api/console/*` are protected.
-- Options, in order of preference:
-  1. **Separate Netlify site for the console** (same repo, different build that includes the console
-     routes and Functions), with **team login protection / private project**. Netlify verifies the
-     login before the Function runs, and `context.user` (id, email) cannot be forged by headers.
-     The public site then contains **no** console Functions at all, which is the smallest attack surface.
-  2. Same site, with Netlify Identity (`@netlify/identity`, `getUser()` in Functions) or a GitHub OAuth
-     login, plus an **allow-list of user ids/emails** (`CONSOLE_ALLOWED_USERS`). *(verify the current
-     status of Netlify Identity before choosing.)*
-- Every console Function checks: authenticated + on the allow-list. State-changing calls also check
-  `Origin` equals the site URL, plus a CSRF token or SameSite=Strict cookie. Sessions expire (for
-  example after 12 h).
+### Login (who can use the console), decision D1
+- End users never need an account. Only `/agents` and `/api/agents/*` are protected.
+- **Same Netlify site, Supabase Auth, `super_admin` role only.** Supabase is added in a later step.
+  - The browser signs in with `@supabase/supabase-js` (public URL + anon/publishable key only) and
+    sends `Authorization: Bearer <access_token>` to `/api/agents/*`.
+  - Every console Function verifies the JWT **server-side** (signature against the project JWKS, or
+    `supabase.auth.getUser(token)`), checks expiry, and requires `app_metadata.role === "super_admin"`.
+    **Never trust `user_metadata`** (users can edit it). The service-role key is not needed and never
+    reaches the browser.
+  - Grant the role only from the Supabase dashboard or SQL (`raw_app_meta_data`). Disable public sign-ups
+    or leave them harmless, because without the role nothing works.
+  - State-changing calls also check `Origin` equals the site URL. Short session lifetime (for example 12 h).
+- The `/agents` UI route is only a shell; hiding it is not security. The Functions are the gate.
 
 ### GitHub token
 - **Fine-grained personal access token** with **Repository access: Only select repositories → this
   one repo**. Permissions: **Contents: Read and write** (Metadata: read is automatic). Nothing else:
   no Workflows, Actions, Administration or Secrets. Set an **expiry** (for example 90 days) and a rotation
   reminder.
-- Better long-term: a **GitHub App** installed on only this repo, with short-lived installation
-  tokens (1 h) and a commit author identity that is clearly "Mise Agent".
+- **Decision D3:** fine-grained PAT, this repo only, Contents: Read and write, **90-day expiry** with a
+  rotation reminder (an Orchestrator task 2 weeks before expiry). Not a GitHub App.
 - Tokens cannot be scoped to paths, so **path restrictions are enforced by our Function** (below).
-  Optionally add a GitHub **ruleset/branch protection** on `main` that requires PRs. Then use the
-  branch + Promote (merge) flow, so even a stolen token cannot push to `main` directly.
+  Approve pushes straight to `main` (D2), so do **not** add a ruleset that requires PRs on `main`.
 
 ### Path allow-list (server-side, before storing a proposal *and* before commit)
 ```ts
@@ -152,12 +156,11 @@ const DENY  = [".claude/**", "netlify/**", "netlify.toml", ".github/**", "packag
 
 ## Decisions
 
-- Console as a separately protected Netlify site (team login), or the same site with an allow-listed login.
-- Chat = streaming Function. Long tasks = background Function + Blobs checkpoints + polling.
-- Agents can only *propose*. Approve does an atomic Git Data API commit (default: branch +
-  deploy preview + Promote).
-- Fine-grained PAT (one repo, Contents R/W, expiring), or a GitHub App. Server-side allow/deny path lists.
-- Separate Anthropic workspaces with spend limits, plus rate limits and token budgets in Blobs.
+- Console at `/agents` on the same site, Supabase login, `super_admin` role only (D1).
+- Chat = streaming Function with each agent's own model (D5). Long tasks = background Function + Blobs checkpoints + polling.
+- Agents can only *propose*. Approve does one atomic Git Data API commit **straight to `main`**; no branch, preview or Promote; Deploy Previews off (D2).
+- Fine-grained PAT (this repo only, Contents R/W, 90 days). Server-side allow/deny path lists (D3).
+- Separate Anthropic workspace for the console with an owner-set spend limit, plus rate limits and token budgets in Blobs (D5).
 
 ## Sources
 
@@ -170,7 +173,9 @@ const DENY  = [".claude/**", "netlify/**", "netlify.toml", ".github/**", "packag
 - Netlify Background Functions (15 min, retries): https://docs.netlify.com/build/functions/background-functions/
 - Netlify Blobs (consistency, conditional writes): https://docs.netlify.com/build/data-and-storage/netlify-blobs/
 - Netlify build hooks: https://docs.netlify.com/build/configure-builds/build-hooks/
-- Netlify site protection / team login: https://docs.netlify.com/manage/security/secure-access-to-sites/password-protection/
+- Supabase Auth, JWTs and `app_metadata`: https://supabase.com/docs/guides/auth/jwts
+- Supabase custom claims / RBAC: https://supabase.com/docs/guides/database/postgres/custom-claims-and-role-based-access-control-rbac
+- Netlify site protection / team login (not used, D1): https://docs.netlify.com/manage/security/secure-access-to-sites/password-protection/
 - Netlify Identity in functions: https://docs.netlify.com/manage/security/secure-access-to-sites/identity/use-identity-in-functions
 - GitHub REST, repository contents (create or update file): https://docs.github.com/en/rest/repos/contents
 - GitHub REST, Git database (blobs, trees, commits, refs): https://docs.github.com/en/rest/git

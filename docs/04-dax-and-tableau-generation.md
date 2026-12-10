@@ -56,7 +56,7 @@ Correctness rules the generator enforces:
 
 1. `measures.dax`: plain text with one measure per block, for copy-paste into Power BI Desktop
    (Modeling → New measure). This always works.
-2. **Recommended addition: a Power BI Project (PBIP) with a TMDL semantic model.** These are
+2. **Roadmap (not v1, decision D6): a Power BI Project (PBIP) with a TMDL semantic model.** These are
    text files (`definition/tables/*.tmdl`, `relationships.tmdl`) that define tables, columns,
    relationships, measures, format strings and the date-table marking, with a Power Query M
    partition pointing at the CSV path parameter. Users open the `.pbip` in Power BI Desktop and get the
@@ -95,7 +95,7 @@ avoid null and zero issues. Write the compute-using instructions next to each ta
 
 1. `tableau_calculated_fields.md`: name, formula, description and "compute using" notes for
    copy-paste (Analysis → Create Calculated Field). This always works.
-2. **Optional `.tds` data source**: Tableau's XML data-source file can hold a text connection to
+2. **Roadmap (not v1, decision D6): `.tds` data source**: Tableau's XML data-source file can hold a text connection to
    the CSV and `<column caption="Profit Ratio" role="measure" ...><calculation class="tableau" formula="SUM([Profit])/SUM([Amount])"/></column>`
    entries, so the fields appear automatically. *(verify: the .tds schema is not formally documented.
    Build the template by saving a data source from Tableau Desktop or Public and test-open every
@@ -117,10 +117,10 @@ mise-starter-kit-<name>-<date>.zip
 ├── powerbi/
 │   ├── recipe.pq               # Power Query M (from 02)
 │   ├── measures.dax
-│   └── <name>.pbip + <name>.SemanticModel/definition/*.tmdl   (optional, see above)
+│   └── <name>.pbip + <name>.SemanticModel/definition/*.tmdl   (roadmap, not in v1)
 ├── tableau/
 │   ├── calculated_fields.md
-│   └── <name>.tds              (optional)
+│   └── <name>.tds              (roadmap, not in v1)
 ├── schema/
 │   ├── star_schema.md          # diagram (Mermaid) + table/column descriptions
 │   └── data_dictionary.csv     # column, type, semantic type, description, null %, example
@@ -132,7 +132,7 @@ Zip in the browser with **fflate** (small, fast, streaming) or JSZip. Never uplo
 ## Decisions
 
 - Template-based generators for star schema, DAX and Tableau, with escaping and golden tests.
-- Always ship the copy-paste text files. Add PBIP/TMDL and `.tds` once hand-built golden
+- **v1 ships the copy-paste text files only (D6):** cleaned CSV, star schema notes, DAX, Power Query M, Tableau calculated fields, README with expected KPI values. Add PBIP/TMDL and `.tds` later (roadmap) once hand-built golden
   templates are verified in the real tools.
 - Print the expected KPI values in README so users can confirm the measures.
 

@@ -26,12 +26,12 @@ tune it.
 | 3 | **Software Architect** (`software-architect`) | n/a | opus | Owns the system design: module boundaries (UI, worker engine, Functions), data contracts (recipe schema, fact objects, dashboard spec), ADRs, and keeping every decision inside the browser-only, Functions-only-for-Claude/GitHub rule. |
 | 4 | **Data-Profiling Engineer** (`data-profiling-engineer`) | n/a | sonnet | Builds the in-browser data engine: DuckDB-WASM and SheetJS loading, profiling, the 0–100 Health Score, Auto-Clean with before/after, and the versioned, replayable Cleaning Recipe. |
 | 5 | **Dashboard & Data-Viz Designer** (`dataviz-designer`) | n/a | sonnet | Designs and implements the auto-dashboard: semantic column typing, chart-selection rules, KPI cards and layout, filters and cross-filtering in ECharts, and the accessible table view for every chart. |
-| 6 | **Power BI & Tableau Expert** (`bi-expert`) | n/a | sonnet | Generates the Starter Kit: star schema, Power Query M from the recipe, DAX measures (and PBIP/TMDL), Tableau calculated fields (and `.tds`), and checks them against the real tools. |
+| 6 | **Power BI & Tableau Expert** (`bi-expert`) | n/a | sonnet | Generates the Starter Kit: star schema, Power Query M from the recipe, DAX measures (PBIP/TMDL on the roadmap), Tableau calculated fields (and `.tds`), and checks them against the real tools. |
 | 7 | **Bilingual Insight Writer** (`insight-writer`) | n/a | sonnet | Writes EN + VI insights from code-computed facts only: candidate queries with "Show your work" SQL, placeholder templates, the Claude phrasing prompt, the no-digit validator, and the Learn-mode and UI copy in both languages. |
 | 8 | **API Integration Expert, World Bank** (`worldbank-api-integrator`) | n/a | sonnet | Builds the curated sample datasets: the whitelisted, cached World Bank Indicators proxy, pagination and error handling, reshaping to CSV, and source attribution. |
 | 9 | **Mobile / PWA Expert** (`pwa-mobile-expert`) | n/a | sonnet | Makes Mise installable and offline-capable on iPhone and Android: manifest, service worker (Workbox), precaching of the Wasm engine, install UX, share target, storage persistence and mobile memory limits. |
 | 10 | **Security & Privacy Expert** (`security-privacy-expert`) | n/a | opus | Guards the privacy promise and the attack surface: aggregates-only payloads, PII masking, CSP, secrets handling, Console auth, token scope, path allow-list, rate and spend limits, and security reviews of every PR touching Functions. |
-| 11 | **Agent-Console Engineer** (`agent-console-engineer`) | n/a | opus | Builds `/console`: the agent list from `.claude/agents`, streaming chat and background jobs via Netlify Functions + the Claude API, proposals, diff review, and Approve → atomic GitHub commit → Netlify redeploy. |
+| 11 | **Agent-Console Engineer** (`agent-console-engineer`) | n/a | opus | Builds `/agents`: the agent list from `.claude/agents`, streaming chat and background jobs via Netlify Functions + the Claude API, proposals, diff review, and Approve → atomic GitHub commit → Netlify redeploy. |
 | 12 | **Apple-style UI Designer** (`ui-designer-appleliquid-glass`) | **Sable** | sonnet | Owns the visual language: an Apple Liquid Glass–inspired design system (materials, depth, color, type, motion, icons, dark mode), producing tokens and components that stay legible, accessible and fast on phones. |
 | 13 | **Apple-style UX Designer** (`ux-designer-applehig`) | **Wren** | sonnet | Owns the experience, following Apple's Human Interface Guidelines: flows from upload to Starter Kit, navigation, the Learn-mode teaching moments, empty and error states, install hints and accessibility-first interaction design. |
 | 14 | **QA Engineer** (`qa-engineer`) | n/a | sonnet | Owns quality: test strategy, fixtures, golden files, Playwright E2E on iPhone/Pixel profiles, axe accessibility checks, performance and file-size limits, the LLM number-leak eval and release sign-off. |
@@ -121,10 +121,13 @@ who need the skill to do their own job.
 1. **No user data leaves the browser.** Only the schema and aggregates go to `/api/insights`.
    Anything else needs a Security & Privacy review.
 2. **Functions exist only for Claude, GitHub and the whitelisted World Bank proxy.** There are no
-   new servers or databases. Netlify Blobs is the only state store, for counters, jobs and proposals.
+   new servers or databases. (Supabase Auth is used only to log the owner into `/agents`, decision D1.) Netlify Blobs is the only state store, for counters, jobs and proposals.
 3. **Numbers come from code.** No agent lets an LLM write a number, a DAX formula or a SQL query
    that ships to users.
 4. **Agents propose, humans approve.** In the Agent Console, no agent can commit, and the path
    allow-list applies to every agent, the Meta Agent included.
 5. **Every emitter has golden tests** and every UI flow has a mobile E2E + axe check before merge.
-6. Read the matching research file in `docs/` (01–10) before starting work in that area.
+6. Read [decisions.md](decisions.md) first, then the matching research file in `docs/` (01–10) before starting work in that area.
+
+The agents are built as Claude Code project subagents in `.claude/agents/` and their skills in
+`.claude/skills/<skill-name>/SKILL.md`; see the root `CLAUDE.md`.
