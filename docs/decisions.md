@@ -34,10 +34,14 @@ work around them.
 - **Supabase auth check (in every `/api/agents/*` Function, on every request; D17):** verify the Supabase
   access token (JWT) server-side against the project's JWKS (asymmetric keys, never a shared JWT secret):
   signature, issuer, audience `authenticated` and expiry. Then require `role === "super_admin"` from the
-  **`profiles` table** (D17). The exact way the Function reads the role without the secret key (read the
-  caller's own `profiles` row with the caller's token and the publishable key under RLS, or a custom
-  access-token hook that copies `profiles.role` into a claim) is settled by `security-privacy-expert` and
-  `supabase-auth-engineer` and recorded here when done. **Never read the role from `user_metadata`.**
+  **`profiles` table** (D17). **Settled (VS2, docs/08 §5.3):** every `/api/agents/*` Function checks, on every
+  request and in this order: `Origin` (state-changing methods), the bearer token verified with `jose` against
+  the project JWKS (ES256 pinned, `iss` from the env value never the request host, `aud: authenticated`, `exp`),
+  `sub === AGENTS_OWNER_USER_ID`, then `role === 'super_admin'` read from the caller's own `public.profiles`
+  row with the caller's token and the publishable key under RLS (option A). No custom access token hook in v1.
+  State-changing requests (chat, job create/cancel, proposal store, Approve) also call `auth.getUser(token)`,
+  so a signed-out session is refused. If `AGENTS_OWNER_USER_ID` is unset, or any lookup fails, the console
+  fails closed (503). The role is never cached across requests. **Never read the role from `user_metadata`.**
   Also check `Origin` and use a CSRF defence for POSTs. The Supabase URL and publishable key may be
   public. **The secret / service-role key is never set anywhere** (not in the browser, not in Functions).
   *(Changed 2026-12-11: previously the role was read from `app_metadata`.)*
