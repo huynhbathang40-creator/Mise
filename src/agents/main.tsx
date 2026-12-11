@@ -1,17 +1,16 @@
-// PLACEHOLDER (wave 0) for agents.html. Owner: agent-console-engineer (gate.tsx, console/**).
-// Public app code must never import from here (ADR 0001, 0003).
+// Entry for agents.html (ADR 0003). Owner: agent-console-engineer.
+// Loads only the gate; the console chunk is imported after GET /api/agents/list answers 200 (docs/08 AC1.8).
+// Public app code must never import from src/agents (ADR 0001, checked by scripts/check-boundaries.mjs).
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../ui/tokens/tokens.css';
 import '../ui/glass/glass.css';
+import { Gate } from './gate.tsx';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 createRoot(root).render(
   <StrictMode>
-    <main id="main" className="card">
-      <h1>Mise Agent Console</h1>
-      <p>Owner only. Under construction.</p>
-    </main>
+    <Gate />
   </StrictMode>,
 );

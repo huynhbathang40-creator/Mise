@@ -1,0 +1,21 @@
+{
+  "samples.heading": "Sample datasets",
+  "samples.intro": "Real World Bank data, ready to clean. Loaded through Mise's cached proxy.",
+  "samples.demo.title": "Messy sales file (offline demo)",
+  "samples.demo.desc": "16 rows with dates in three formats, thousands separators, duplicates, blanks and extra spaces. Works offline.",
+  "samples.asean-economy.title": "ASEAN economy",
+  "samples.asean-economy.desc": "GDP, GDP per capita and GDP growth for ten ASEAN economies, 2000 to 2024.",
+  "samples.vietnam-population.title": "Vietnam population",
+  "samples.vietnam-population.desc": "Population, urban share and life expectancy for Viet Nam, 2000 to 2024.",
+  "samples.internet-mobile.title": "Internet and mobile",
+  "samples.internet-mobile.desc": "Internet users and mobile subscriptions across ASEAN, 2000 to 2024.",
+  "samples.co2-gdp.title": "CO₂ vs GDP",
+  "samples.co2-gdp.desc": "CO₂ emissions and GDP per capita across ASEAN, for a scatter chart.",
+  "samples.indicators": "Indicators",
+  "samples.load": "Load sample",
+  "samples.loading": "Loading sample…",
+  "samples.error": "This sample is not available right now. Try again later, or use the offline demo file.",
+  "samples.rateLimited": "Too many requests. Wait a minute and try again.",
+  "samples.cache.stale": "Showing the last saved copy, because the World Bank cannot be reached.",
+  "samples.attribution": "Source: World Bank, World Development Indicators, CC BY 4.0"
+}

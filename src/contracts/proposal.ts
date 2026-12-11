@@ -252,3 +252,172 @@ export const proposalSummarySchema = z
   })
   .strict();
 export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Console request and response shapes (AC1.6). Requests are strict (unknown keys -> 400) and have no field that can
+// carry a file, dataset, attachment, rows, URL or base64 data. Responses are allow lists: a test asserts that `prompt`,
+// `knowledgeText`, `runTokenHash` and conversation keys never appear.
+
+export const sessionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+export const jobIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+export const CHAT_TEXT_MAX = 8000;
+
+/** `POST /api/agents/chat` (16 KB cap). History lives on the server; the browser sends only the new text. */
+export const chatTurnRequestSchema = z
+  .object({
+    agent: agentNameSchema,
+    sessionId: sessionIdSchema.nullable(),
+    expectedTurn: z.number().int().min(0).max(10_000),
+    text: z.string().min(1).max(CHAT_TEXT_MAX),
+  })
+  .strict();
+export type ChatTurnRequest = z.infer<typeof chatTurnRequestSchema>;
+
+/** `POST /api/agents/jobs` (16 KB cap). */
+export const jobCreateRequestSchema = z
+  .object({
+    agent: agentNameSchema,
+    task: z.string().min(1).max(CHAT_TEXT_MAX),
+    sessionId: sessionIdSchema.nullable(),
+  })
+  .strict();
+export type JobCreateRequest = z.infer<typeof jobCreateRequestSchema>;
+
+/** Body of the internal `job-background` call (docs/08 §3.1, 1 KB cap). Nothing else is trusted from it. */
+export const jobBackgroundBodySchema = z
+  .object({ jobId: jobIdSchema, runToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
+  .strict();
+
+/** reject / cancel bodies (256 B cap). */
+export const emptyBodySchema = z.object({}).strict();
+
+export const knowledgeNoteSchema = z
+  .object({
+    path: z.string(),
+    bytes: z.number().int().nonnegative(),
+    title: z.string().nullable(),
+    retrieved: z.string().nullable(),
+  })
+  .strict();
+
+/** One agent in `GET /api/agents/list`. Never the prompt (ADR 0004). */
+export const agentSummarySchema = z
+  .object({
+    name: agentNameSchema,
+    description: z.string(),
+    personality: z.string(),
+    modelAlias: z.string(),
+    modelId: z.string(),
+    skills: z.array(z.string()),
+    promptSha: z.string(),
+    promptTokensEstimate: z.number().int().nonnegative(),
+    knowledge: z.array(knowledgeNoteSchema),
+  })
+  .strict();
+export type AgentSummary = z.infer<typeof agentSummarySchema>;
+
+export const spendSchema = z
+  .object({
+    todayTokens: z.number().int().nonnegative().nullable(),
+    todayBudget: z.number().int().positive(),
+    monthTokens: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+export type Spend = z.infer<typeof spendSchema>;
+
+export const listResponseSchema = z
+  .object({
+    agents: z.array(agentSummarySchema),
+    spend: spendSchema,
+    githubTokenDaysLeft: z.number().int().nullable(),
+    pendingProposals: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ListResponse = z.infer<typeof listResponseSchema>;
+
+/** Server-sent events of a chat turn (`text/event-stream`, read with fetch because EventSource cannot send a token). */
+export type ChatStreamEvent =
+  | { event: 'meta'; data: { sessionId: string; turn: number; modelId: string; promptSha: string } }
+  | { event: 'thinking'; data: { text: string } }
+  | { event: 'text'; data: { delta: string } }
+  | { event: 'tool'; data: { name: string; target: string } }
+  | { event: 'proposal'; data: { id: string; title: string; paths: string[]; flags: number } }
+  | { event: 'usage'; data: { input: number; output: number; cacheRead: number; cacheWrite: number } }
+  | { event: 'done'; data: { stopReason: string; turn: number } }
+  | { event: 'error'; data: { code: string } };
+
+export const JOB_STATUSES = [
+  'queued',
+  'running',
+  'done',
+  'failed',
+  'cancelled',
+  'budget_exhausted',
+  'cap_reached',
+  'refused',
+] as const;
+export const jobStatusSchema = z.enum(JOB_STATUSES);
+export type JobStatus = z.infer<typeof jobStatusSchema>;
+
+export const jobEventSchema = z
+  .object({
+    n: z.number().int().nonnegative(),
+    at: isoTime,
+    kind: z.enum(['text', 'tool', 'proposal', 'status']),
+    text: z.string().max(4000),
+  })
+  .strict();
+
+/** `GET /api/agents/jobs/:id` (AC1.6): never `runTokenHash`, never the conversation. */
+export const jobViewSchema = z
+  .object({
+    id: jobIdSchema,
+    agent: agentNameSchema,
+    status: jobStatusSchema,
+    createdAt: isoTime,
+    turns: z.number().int().nonnegative(),
+    tokens: z.number().int().nonnegative(),
+    proposals: z.array(proposalIdSchema),
+    events: z.array(jobEventSchema),
+    cancelRequested: z.boolean(),
+    error: z.string().max(64).nullable(),
+  })
+  .strict();
+export type JobView = z.infer<typeof jobViewSchema>;
+
+/** `GET /api/agents/proposals/:id`: the files with their base content at `baseSha`, for the client-side diff. */
+export const proposalViewSchema = z
+  .object({
+    id: proposalIdSchema,
+    status: proposalStatusSchema,
+    agent: z.union([agentNameSchema, z.literal('owner')]),
+    modelId: z.string().nullable(),
+    title: proposalTitleSchema,
+    rationale: z.string(),
+    baseSha: gitShaSchema,
+    createdAt: isoTime,
+    files: z.array(
+      z
+        .object({
+          path: proposalPathSchema,
+          action: z.enum(['create', 'update', 'delete']),
+          content: z.string().nullable(),
+          baseContent: z.string().nullable(),
+          bytes: z.number().int().nonnegative(),
+        })
+        .strict(),
+    ),
+    flags: z.array(screeningHit),
+    /** Re-run at view time: deny-list or validation problems (Approve is disabled when non-empty). */
+    problems: z.array(z.string()),
+    usage: proposalSchema.shape.usage,
+    commitSha: gitShaSchema.nullable(),
+    reason: z.string().nullable(),
+  })
+  .strict();
+export type ProposalView = z.infer<typeof proposalViewSchema>;
+
+/** `POST /api/agents/approve` answer. */
+export const approveResponseSchema = z
+  .object({ status: z.enum(['committed']), commitSha: gitShaSchema })
+  .strict();

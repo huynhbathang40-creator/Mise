@@ -28,7 +28,7 @@
   "dash.label.other": "Khác",
   "dash.panel.trend": "{measure} theo {grain}",
   "dash.panel.breakdown": "{measure} theo {category}",
-  "dash.panel.top_n": "{n} {category} hàng đầu theo {measure}",
+  "dash.panel.top_n": "Top {n} {category} theo {measure}",
   "dash.panel.category_time": "{measure} theo {grain}, chia theo {category}",
   "dash.panel.distribution": "Phân bố của {column}",
   "dash.panel.relationship": "{y} so với {x}",

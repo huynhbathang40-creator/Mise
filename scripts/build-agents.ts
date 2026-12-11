@@ -20,6 +20,8 @@ export const SENTINEL = '## Before you answer';
 export const OUTPUT_RELATIVE = 'netlify/functions/_generated/agents.json';
 const NAME = /^[a-z][a-z-]*$/;
 const BYTES_PER_TOKEN = 4;
+/** Cap on one agent's knowledge text: it is part of every console call's (cached) system prompt. */
+export const MAX_KNOWLEDGE_BYTES = 96 * 1024;
 
 export interface KnowledgeFile {
   path: string;
@@ -40,6 +42,12 @@ export interface AgentEntry {
   prompt_sha: string;
   promptTokensEstimate: number;
   knowledge: KnowledgeFile[];
+  /**
+   * The text of every file in `knowledge/<agent>/`, each wrapped in `<knowledge_file path="...">`. Added for the Agent
+   * Console (agent-console-engineer, docs/08 AC1.2): the chat Function appends it to the cached system prompt. Never sent
+   * to the browser. Kept separate from `knowledge` (the index) so the index stays text-free.
+   */
+  knowledgeText: string;
 }
 
 export interface AgentsFile {
@@ -130,6 +138,15 @@ export function buildAgents(root: string): { file: AgentsFile; errors: string[] 
     const knowledge: KnowledgeFile[] = [];
     const kdir = path.join(root, 'knowledge', name);
     if (NAME.test(name) && existsSync(kdir) && statSync(kdir).isDirectory()) walk(kdir, path.join(root, 'knowledge'), knowledge);
+    const knowledgeText = knowledge
+      .map((k) => {
+        const text = readFileSync(path.join(root, 'knowledge', k.path), 'utf8');
+        return `<knowledge_file path="knowledge/${k.path}">\n${text.trimEnd()}\n</knowledge_file>`;
+      })
+      .join('\n\n');
+    if (Buffer.byteLength(knowledgeText, 'utf8') > MAX_KNOWLEDGE_BYTES) {
+      errors.push(`${file}: knowledge/${name}/ is over ${MAX_KNOWLEDGE_BYTES} bytes (the console sends it with every chat call)`);
+    }
 
     const personality = body.trim().split(/\n\s*\n/)[0]?.replace(/\*\*/g, '') ?? '';
     agents.push({
@@ -144,6 +161,7 @@ export function buildAgents(root: string): { file: AgentsFile; errors: string[] 
       prompt_sha: sha256(prompt),
       promptTokensEstimate: Math.ceil(Buffer.byteLength(prompt, 'utf8') / BYTES_PER_TOKEN),
       knowledge,
+      knowledgeText,
     });
   }
 

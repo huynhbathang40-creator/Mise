@@ -1,0 +1,21 @@
+{
+  "samples.heading": "Bộ dữ liệu mẫu",
+  "samples.intro": "Dữ liệu thật của Ngân hàng Thế giới, sẵn sàng để làm sạch. Tải qua máy chủ trung gian có bộ nhớ đệm của Mise.",
+  "samples.demo.title": "File bán hàng lộn xộn (demo ngoại tuyến)",
+  "samples.demo.desc": "16 dòng, ngày ở ba định dạng, dấu phân cách hàng nghìn, dòng trùng, ô trống và khoảng trắng thừa. Chạy được khi không có mạng.",
+  "samples.asean-economy.title": "Kinh tế ASEAN",
+  "samples.asean-economy.desc": "GDP, GDP bình quân đầu người và tăng trưởng GDP của 10 nền kinh tế ASEAN, 2000 đến 2024.",
+  "samples.vietnam-population.title": "Dân số Việt Nam",
+  "samples.vietnam-population.desc": "Dân số, tỷ lệ dân thành thị và tuổi thọ trung bình của Việt Nam, 2000 đến 2024.",
+  "samples.internet-mobile.title": "Internet và di động",
+  "samples.internet-mobile.desc": "Người dùng internet và thuê bao di động ở ASEAN, 2000 đến 2024.",
+  "samples.co2-gdp.title": "CO₂ và GDP",
+  "samples.co2-gdp.desc": "Phát thải CO₂ và GDP bình quân đầu người ở ASEAN, dùng cho biểu đồ phân tán.",
+  "samples.indicators": "Chỉ số",
+  "samples.load": "Tải mẫu",
+  "samples.loading": "Đang tải mẫu…",
+  "samples.error": "Mẫu này chưa dùng được. Hãy thử lại sau, hoặc dùng file demo ngoại tuyến.",
+  "samples.rateLimited": "Quá nhiều yêu cầu. Hãy đợi một phút rồi thử lại.",
+  "samples.cache.stale": "Đang hiện bản đã lưu gần nhất, vì không kết nối được Ngân hàng Thế giới.",
+  "samples.attribution": "Nguồn: Ngân hàng Thế giới, Chỉ số Phát triển Thế giới (World Development Indicators), CC BY 4.0"
+}

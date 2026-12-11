@@ -1,0 +1,108 @@
+/* Insights list and the What-we-send panel. Solid surfaces; spacing and colours from the tokens; 44 px targets. */
+.insights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.insight-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 768px) {
+  .insight-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.insight-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  min-width: 0;
+}
+.insight-text {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body, 1.45);
+  overflow-wrap: anywhere;
+}
+.insight-meta {
+  margin: 0;
+}
+.insight-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--text-footnote);
+}
+.insight-card[data-source='ai'] .insight-tag {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.insight-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.what-we-send {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+.what-we-send h4 {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-headline, 1rem);
+}
+.what-we-send p {
+  margin: 0;
+}
+.wws-body {
+  margin: 0;
+  padding: var(--space-3);
+  max-height: 18rem;
+  overflow: auto;
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-footnote);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.wws-hash code {
+  font-family: var(--font-mono);
+  font-size: var(--text-footnote);
+  word-break: break-all;
+}
+.wws-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.wws-alias {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--target);
+}
+.wws-alias input {
+  width: var(--target);
+  height: var(--target);
+  flex: none;
+}
+.wws-switch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
