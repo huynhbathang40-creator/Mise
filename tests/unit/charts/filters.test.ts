@@ -21,13 +21,26 @@ describe('cross-filter state', () => {
     f = toggleCategory(f, 'C', '3');
     expect(f.categories.map((c) => c.column)).toEqual(['B', 'C']);
   });
-  it('"Other" is not a value to filter on', () => expect(toggleCategory(EMPTY_FILTERS, 'Customer', 'Other')).toBe(EMPTY_FILTERS));
+  it('a real category called "Other" or "(blank)" is an ordinary value, apart from the blank and other picks', () => {
+    let f = toggleCategory(EMPTY_FILTERS, 'Customer', 'Other');
+    f = toggleCategory(f, 'Customer', '(blank)');
+    expect(f.categories).toEqual([{ column: 'Customer', values: ['Other', '(blank)'] }]);
+    f = toggleCategory(f, 'Customer', { kind: 'blank' });
+    f = toggleCategory(f, 'Customer', { kind: 'other', values: ['Ann', 'Cy'], blank: false });
+    expect(f.categories).toEqual([{ column: 'Customer', values: ['Other', '(blank)'], blank: true, other: { values: ['Ann', 'Cy'], blank: false } }]);
+    expect(filterStateSchema.safeParse(f).success).toBe(true);
+    expect(chipsOf(f).map((c) => (c.kind === 'category' ? c.pick.kind : c.kind))).toEqual(['value', 'value', 'blank', 'other']);
+    f = toggleCategory(f, 'Customer', { kind: 'other', values: ['Ann', 'Cy'], blank: false });
+    f = toggleCategory(f, 'Customer', { kind: 'blank' });
+    expect(f.categories).toEqual([{ column: 'Customer', values: ['Other', '(blank)'] }]);
+    expect(isEmpty(toggleCategory(toggleCategory(EMPTY_FILTERS, 'C', { kind: 'blank' }), 'C', { kind: 'blank' }))).toBe(true);
+  });
   it('date range swaps a reversed pair; chips list and remove', () => {
     let f = setDateRange(EMPTY_FILTERS, '2026-03-01', '2026-01-01');
     expect(f).toMatchObject({ date_from: '2026-01-01', date_to: '2026-03-01' });
     f = toggleCategory(f, 'Region', 'North');
     const chips = chipsOf(f);
-    expect(chips).toEqual([{ kind: 'date', from: '2026-01-01', to: '2026-03-01' }, { kind: 'category', column: 'Region', value: 'North' }]);
+    expect(chips).toEqual([{ kind: 'date', from: '2026-01-01', to: '2026-03-01' }, { kind: 'category', column: 'Region', pick: { kind: 'value', value: 'North' } }]);
     expect(removeChip(f, chips[0]!)).toMatchObject({ date_from: null, date_to: null });
     expect(removeChip(f, chips[1]!).categories).toEqual([]);
   });

@@ -3,7 +3,7 @@
 import type { Measure, Panel } from '../../../contracts/dashboard.ts';
 import { formatBucket, formatCompact, formatNumber } from '../../../charts/format.ts';
 import type { ChartLabels, PanelData } from '../../../charts/types.ts';
-import { localizeLabel } from '../../../charts/table.ts';
+import { displayData } from '../../../charts/table.ts';
 import type { ChartContext } from '../../../charts/types.ts';
 import type { Locale } from '../../../locales/index.ts';
 import type { DashT } from './strings.ts';
@@ -72,7 +72,7 @@ export function summarize(
   ctx: ChartContext,
 ): string {
   const f = (v: number) => formatNumber(v, locale);
-  const rows = data.rows;
+  const rows = displayData(p, data, ctx).rows;
   if (rows.length === 0) return t('dash.summary.empty', { title });
   switch (p.kind) {
     case 'trend': {
@@ -98,9 +98,9 @@ export function summarize(
       return t('dash.summary.breakdown', {
         title,
         n: rows.length,
-        top: localizeLabel(String(top[0]), ctx),
+        top: String(top[0]),
         topValue: f(n(top[1])),
-        bottom: localizeLabel(String(bottom[0]), ctx),
+        bottom: String(bottom[0]),
         bottomValue: f(n(bottom[1])),
       });
     }

@@ -45,11 +45,11 @@ function Dashboard({ engine, columns, spec: stored = null, dataKey, onSpec }: Da
 
   const actions: PanelActions = useMemo(
     () => ({
-      filterCategory: (column, value) => {
-        setFilters((f) => toggleCategory(f, column, value));
+      filterCategory: (column, pick) => {
+        setFilters((f) => toggleCategory(f, column, pick));
         setNotice(
           t('dash.filter.applied', {
-            label: chipLabel({ kind: 'category', column, value }, t),
+            label: chipLabel({ kind: 'category', column, pick }, t),
             n: spec.panels.length,
           }),
         );

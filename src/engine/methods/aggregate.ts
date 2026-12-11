@@ -2,8 +2,14 @@
 // current step table. Every number comes from the SQL below; every query is returned as text for "Show your work".
 // The shared WHERE (date range + category filters) is built once and used by every KPI and panel, so a cross-filter
 // always changes all of them together. Scatter is the one panel that returns sampled rows (docs/03, at most 5,000).
-import { BLANK_LABEL, MAX_AGGREGATE_ROWS, OTHER_LABEL } from '../../contracts/dashboard.ts';
-import type { DashboardSpec, FilterState, Measure, Panel } from '../../contracts/dashboard.ts';
+import { MAX_AGGREGATE_ROWS } from '../../contracts/dashboard.ts';
+import type {
+  DashboardSpec,
+  FilterState,
+  Measure,
+  Panel,
+  RowKind,
+} from '../../contracts/dashboard.ts';
 import type { WorkerParams, WorkerResult } from '../../contracts/worker.ts';
 import { lit, q, ROW_ID } from '../../gen/sql/index.ts';
 import { EngineError } from '../errors.ts';
@@ -31,14 +37,20 @@ class Scope {
 
   col(name: string): ColMeta {
     const c = this.byName.get(name);
-    if (!c) throw new EngineError('SCHEMA_MISMATCH', 'A column of the dashboard is not in this file.', { columns: [name] });
+    if (!c)
+      throw new EngineError('SCHEMA_MISMATCH', 'A column of the dashboard is not in this file.', {
+        columns: [name],
+      });
     return c;
   }
 
   /** A numeric (DOUBLE) expression for a column; text is read leniently, a date cannot be a number. */
   num(name: string): string {
     const c = this.col(name);
-    if (DATE_TYPE.test(c.type)) throw new EngineError('SCHEMA_MISMATCH', 'A date column cannot be used as a number.', { columns: [name] });
+    if (DATE_TYPE.test(c.type))
+      throw new EngineError('SCHEMA_MISMATCH', 'A date column cannot be used as a number.', {
+        columns: [name],
+      });
     if (c.type === 'VARCHAR') return `TRY_CAST(${q(name)} AS DOUBLE)`;
     if (c.type === 'BOOLEAN') return `${q(name)}::INTEGER::DOUBLE`;
     return `${q(name)}::DOUBLE`;
@@ -55,10 +67,15 @@ class Scope {
     return `COALESCE(TRY_CAST(${q(name)} AS DATE), CASE WHEN regexp_full_match(${q(name)}, '\\s*[0-9]{4}\\s*') THEN make_date(TRY_CAST(${q(name)} AS INTEGER), 1, 1) END)`;
   }
 
-  /** A category label: text, with NULL shown as BLANK_LABEL (so a chip can filter on it and the table can say it). */
+  /** A category as text; NULL stays NULL (the row's kind says "blank"), so a real "(blank)" or "Other" is just a value. */
   cat(name: string): string {
     this.col(name);
-    return `COALESCE(${q(name)}::VARCHAR, ${lit(BLANK_LABEL)})`;
+    return `${q(name)}::VARCHAR`;
+  }
+
+  /** The row kind of a category expression: NULL is blank, everything else a value. */
+  kindOf(expr: string): string {
+    return `CASE WHEN ${expr} IS NULL THEN 'blank' ELSE 'value' END`;
   }
 
   measure(m: Measure): string {
@@ -71,12 +88,23 @@ class Scope {
     return `${m.agg}(${this.num(name)})::DOUBLE`;
   }
 
-  /** Category filters, shared by every query. */
+  /** Category filters, shared by every query. One column's filter is an OR of: values IN, blank IS NULL, other NOT IN top-N. */
   categoryParts(): string[] {
     const parts: string[] = [];
     for (const f of this.filters?.categories ?? []) {
-      if (f.values.length === 0) continue;
-      parts.push(`${this.cat(f.column)} IN (${f.values.map(lit).join(', ')})`);
+      const c = this.cat(f.column);
+      const any: string[] = [];
+      if (f.values.length > 0) any.push(`${c} IN (${f.values.map(lit).join(', ')})`);
+      if (f.blank) any.push(`${c} IS NULL`);
+      if (f.other) {
+        const notIn =
+          f.other.values.length > 0
+            ? ` AND ${c} NOT IN (${f.other.values.map(lit).join(', ')})`
+            : '';
+        any.push(`(${c} IS NOT NULL${notIn})`);
+        if (!f.other.blank) any.push(`${c} IS NULL`);
+      }
+      if (any.length > 0) parts.push(any.length > 1 ? `(${any.join(' OR ')})` : (any[0] as string));
     }
     return parts;
   }
@@ -85,7 +113,12 @@ class Scope {
     const f = this.filters;
     if (!f || (f.date_from === null && f.date_to === null)) return [];
     const col = this.spec.filters.date;
-    if (col === null) throw new EngineError('BAD_PARAMS', 'A date range was given but the dashboard has no date filter.', null);
+    if (col === null)
+      throw new EngineError(
+        'BAD_PARAMS',
+        'A date range was given but the dashboard has no date filter.',
+        null,
+      );
     const d = this.date(col);
     const parts: string[] = [];
     if (f.date_from !== null) parts.push(`${d} >= ${lit(f.date_from)}::DATE`);
@@ -111,9 +144,14 @@ export function measureColumnName(m: Measure): string {
   return m.agg === 'sum' ? (m.column as string) : `${m.agg} of ${m.column as string}`;
 }
 
-async function run(ctx: MethodContext, sql: string, types: ColType[], names: string[]): Promise<PanelOut['rows']> {
+async function query(ctx: MethodContext, sql: string): Promise<Row[]> {
   const rows: Row[] = await ctx.db.query(sql);
-  if (rows.length > MAX_AGGREGATE_ROWS) throw new EngineError('OUT_OF_MEMORY', 'A chart returned too many rows.', null);
+  if (rows.length > MAX_AGGREGATE_ROWS)
+    throw new EngineError('OUT_OF_MEMORY', 'A chart returned too many rows.', null);
+  return rows;
+}
+
+function shape(rows: Row[], types: ColType[], names: string[]): PanelOut['rows'] {
   return rows.map((r) =>
     names.map((n, i): SqlValue => {
       const v = r[n] === undefined ? null : r[n];
@@ -122,9 +160,34 @@ async function run(ctx: MethodContext, sql: string, types: ColType[], names: str
   );
 }
 
+async function run(
+  ctx: MethodContext,
+  sql: string,
+  types: ColType[],
+  names: string[],
+): Promise<PanelOut['rows']> {
+  return shape(await query(ctx, sql), types, names);
+}
+
+/** `run` for a panel with a category cell: the SQL also selects the row kind as column `k`. */
+async function runKinds(
+  ctx: MethodContext,
+  sql: string,
+  types: ColType[],
+  names: string[],
+): Promise<{ rows: PanelOut['rows']; kinds: RowKind[] }> {
+  const raw = await query(ctx, sql);
+  const kinds = raw.map((r): RowKind => (r.k === 'blank' || r.k === 'other' ? r.k : 'value'));
+  return { rows: shape(raw, types, names), kinds };
+}
+
 const alias = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`);
 
-async function kpi(ctx: MethodContext, s: Scope, k: DashboardSpec['kpis'][number]): Promise<Result['kpis'][number]> {
+async function kpi(
+  ctx: MethodContext,
+  s: Scope,
+  k: DashboardSpec['kpis'][number],
+): Promise<Result['kpis'][number]> {
   const expr = s.measure(k.measure);
   const sql = `SELECT ${expr} AS v FROM ${s.table} ${s.where()}`;
   const value = (await ctx.db.query(sql))[0]?.v;
@@ -155,25 +218,55 @@ async function panel(ctx: MethodContext, s: Scope, p: Panel): Promise<PanelOut> 
     case 'trend': {
       const b = bucket(s, p.date, p.grain);
       const sql = `SELECT ${b} AS c0, ${s.measure(p.measure)} AS c1 FROM ${t} ${s.where(`${s.date(p.date)} IS NOT NULL`)} GROUP BY 1 ORDER BY 1`;
-      return out(p.id, [['date', p.date], ['number', measureColumnName(p.measure)]], await run(ctx, sql, ['date', 'number'], alias(2)), sql);
+      return out(
+        p.id,
+        [
+          ['date', p.date],
+          ['number', measureColumnName(p.measure)],
+        ],
+        await run(ctx, sql, ['date', 'number'], alias(2)),
+        sql,
+      );
     }
     case 'breakdown': {
-      const sql = `SELECT ${s.cat(p.category)} AS c0, ${s.measure(p.measure)} AS c1 FROM ${t} ${s.where()} GROUP BY 1 ORDER BY 2 DESC NULLS LAST, 1 LIMIT 50`;
-      return out(p.id, [['text', p.category], ['number', measureColumnName(p.measure)]], await run(ctx, sql, ['text', 'number'], alias(2)), sql);
+      const cat = s.cat(p.category);
+      const sql = `SELECT ${cat} AS c0, ${s.measure(p.measure)} AS c1, ${s.kindOf(cat)} AS k FROM ${t} ${s.where()} GROUP BY 1, 3 ORDER BY 2 DESC NULLS LAST, 1 NULLS LAST LIMIT 50`;
+      const r = await runKinds(ctx, sql, ['text', 'number'], alias(2));
+      return out(
+        p.id,
+        [
+          ['text', p.category],
+          ['number', measureColumnName(p.measure)],
+        ],
+        r.rows,
+        sql,
+        r.kinds,
+      );
     }
     case 'top_n': {
       const cat = s.cat(p.category);
       const expr = s.measure(p.measure);
       const w = s.where();
       const top = `SELECT c FROM g ORDER BY v DESC NULLS LAST, c LIMIT ${p.limit}`;
+      // NULL-safe membership: a NULL group can be a top-N value ("blank"), and it never matches `IN`.
       const other = p.other
-        ? `UNION ALL SELECT ${lit(OTHER_LABEL)}, ${expr}, 1 FROM ${t} ${s.where(`${cat} NOT IN (SELECT c FROM tp)`)} HAVING count(*) > 0 `
+        ? `UNION ALL SELECT NULL::VARCHAR, ${expr}, 'other', 1 FROM ${t} ${s.where(`NOT EXISTS (SELECT 1 FROM tp WHERE tp.c IS NOT DISTINCT FROM ${t}.${cat})`)} HAVING count(*) > 0 `
         : '';
       const sql =
         `WITH g AS (SELECT ${cat} AS c, ${expr} AS v FROM ${t} ${w} GROUP BY 1),\n` +
         `tp AS (${top})\n` +
-        `SELECT c0, c1 FROM (SELECT c AS c0, v AS c1, 0 AS o FROM g WHERE c IN (SELECT c FROM tp) ${other}) ORDER BY o, c1 DESC NULLS LAST, c0`;
-      return out(p.id, [['text', p.category], ['number', measureColumnName(p.measure)]], await run(ctx, sql, ['text', 'number'], alias(2)), sql);
+        `SELECT c0, c1, k FROM (SELECT c AS c0, v AS c1, ${s.kindOf('c')} AS k, 0 AS o FROM g WHERE EXISTS (SELECT 1 FROM tp WHERE tp.c IS NOT DISTINCT FROM g.c) ${other}) ORDER BY o, c1 DESC NULLS LAST, c0 NULLS LAST`;
+      const r = await runKinds(ctx, sql, ['text', 'number'], alias(2));
+      return out(
+        p.id,
+        [
+          ['text', p.category],
+          ['number', measureColumnName(p.measure)],
+        ],
+        r.rows,
+        sql,
+        r.kinds,
+      );
     }
     case 'distribution': {
       const col = p.measure.column;
@@ -189,7 +282,16 @@ async function panel(ctx: MethodContext, s: Scope, p: Panel): Promise<PanelOut> 
           `h AS (SELECT LEAST(floor((v - lo) / step)::INTEGER, ${n - 1}) AS i, count(*) AS n FROM s, w GROUP BY 1)\n` +
           `SELECT (lo + g.i * step)::DOUBLE AS c0, (lo + (g.i + 1) * step)::DOUBLE AS c1, coalesce(h.n, 0)::DOUBLE AS c2\n` +
           `FROM w CROSS JOIN generate_series(0, ${n - 1}) AS g(i) LEFT JOIN h ON h.i = g.i ORDER BY g.i`;
-        return out(p.id, [['number', 'from'], ['number', 'to'], ['number', 'count']], await run(ctx, sql, ['number', 'number', 'number'], alias(3)), sql);
+        return out(
+          p.id,
+          [
+            ['number', 'from'],
+            ['number', 'to'],
+            ['number', 'count'],
+          ],
+          await run(ctx, sql, ['number', 'number', 'number'], alias(3)),
+          sql,
+        );
       }
       const sql =
         `WITH s AS (SELECT ${v} AS v FROM ${t} ${w}),\n` +
@@ -197,27 +299,67 @@ async function panel(ctx: MethodContext, s: Scope, p: Panel): Promise<PanelOut> 
         `SELECT (SELECT min(v) FROM s, f WHERE v >= lf)::DOUBLE AS c0, q1::DOUBLE AS c1, q2::DOUBLE AS c2, q3::DOUBLE AS c3, ` +
         `(SELECT max(v) FROM s, f WHERE v <= hf)::DOUBLE AS c4, (SELECT count(*) FROM s, f WHERE v < lf OR v > hf)::DOUBLE AS c5 FROM f WHERE q1 IS NOT NULL`;
       const names = ['low', 'q1', 'median', 'q3', 'high', 'outliers'];
-      return out(p.id, names.map((n) => ['number', n] as [ColType, string]), await run(ctx, sql, names.map(() => 'number' as const), alias(6)), sql);
+      return out(
+        p.id,
+        names.map((n) => ['number', n] as [ColType, string]),
+        await run(
+          ctx,
+          sql,
+          names.map(() => 'number' as const),
+          alias(6),
+        ),
+        sql,
+      );
     }
     case 'relationship': {
       const x = s.num(p.x);
       const y = s.num(p.y);
       const sql = `SELECT ${x} AS c0, ${y} AS c1 FROM ${t} ${s.where(`${x} IS NOT NULL`, `${y} IS NOT NULL`)} ORDER BY hash(${q(ROW_ID)}) LIMIT ${p.sample}`;
-      return out(p.id, [['number', p.x], ['number', p.y]], await run(ctx, sql, ['number', 'number'], alias(2)), sql);
+      return out(
+        p.id,
+        [
+          ['number', p.x],
+          ['number', p.y],
+        ],
+        await run(ctx, sql, ['number', 'number'], alias(2)),
+        sql,
+      );
     }
     case 'category_time': {
       const b = bucket(s, p.date, p.grain);
-      const sql = `SELECT ${b} AS c0, ${s.cat(p.category)} AS c1, ${s.measure(p.measure)} AS c2 FROM ${t} ${s.where(`${s.date(p.date)} IS NOT NULL`)} GROUP BY 1, 2 ORDER BY 1, 2`;
-      return out(p.id, [['date', p.date], ['text', p.category], ['number', measureColumnName(p.measure)]], await run(ctx, sql, ['date', 'text', 'number'], alias(3)), sql);
+      const cat = s.cat(p.category);
+      const sql = `SELECT ${b} AS c0, ${cat} AS c1, ${s.measure(p.measure)} AS c2, ${s.kindOf(cat)} AS k FROM ${t} ${s.where(`${s.date(p.date)} IS NOT NULL`)} GROUP BY 1, 2, 4 ORDER BY 1, 2 NULLS LAST`;
+      const r = await runKinds(ctx, sql, ['date', 'text', 'number'], alias(3));
+      return out(
+        p.id,
+        [
+          ['date', p.date],
+          ['text', p.category],
+          ['number', measureColumnName(p.measure)],
+        ],
+        r.rows,
+        sql,
+        r.kinds,
+      );
     }
   }
 }
 
-function out(id: string, cols: [ColType, string][], rows: PanelOut['rows'], sql: string): PanelOut {
-  return { id, columns: cols.map(([type, name]) => ({ name, type })), rows, sql };
+function out(
+  id: string,
+  cols: [ColType, string][],
+  rows: PanelOut['rows'],
+  sql: string,
+  kinds?: RowKind[],
+): PanelOut {
+  const columns = cols.map(([type, name]) => ({ name, type }));
+  return kinds ? { id, columns, rows, kinds, sql } : { id, columns, rows, sql };
 }
 
-export async function aggregate(ctx: MethodContext, p: WorkerParams<'aggregate'>): Promise<WorkerResult<'aggregate'>> {
+export async function aggregate(
+  ctx: MethodContext,
+  p: WorkerParams<'aggregate'>,
+): Promise<WorkerResult<'aggregate'>> {
   requireLoaded(ctx);
   const meta = await ensureStep(ctx, ctx.session.current);
   const scope = new Scope(meta.table as string, meta.columns, p.spec, p.filters);

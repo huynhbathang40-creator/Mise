@@ -15,9 +15,14 @@ const column = z
   .refine((s) => !CONTROL.test(s), 'column name contains a control character');
 const panelId = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 
-/** Label the engine gives a NULL category and the "everything else" row of a top-N panel (the UI localizes both). */
-export const BLANK_LABEL = '(blank)';
-export const OTHER_LABEL = 'Other';
+/**
+ * What a category cell in an aggregate row is: a real value, a NULL (`blank`) or the "everything else" row of a top-N
+ * panel (`other`). The engine sends the flag beside the row (`kinds`), never as text in the cell, so a real category
+ * called "Other" or "(blank)" is an ordinary value. The UI writes the words for blank and other in the reader's language.
+ */
+export const ROW_KINDS = ['value', 'blank', 'other'] as const;
+export const rowKindSchema = z.enum(ROW_KINDS);
+export type RowKind = z.infer<typeof rowKindSchema>;
 
 export const GRAINS = ['day', 'week', 'month', 'quarter', 'year'] as const;
 export const grainSchema = z.enum(GRAINS);
@@ -120,7 +125,23 @@ export const filterStateSchema = z
     date_from: z.iso.date().nullable(),
     date_to: z.iso.date().nullable(),
     categories: z
-      .array(z.object({ column, values: z.array(z.string().max(512)).max(200) }).strict())
+      .array(
+        z
+          .object({
+            column,
+            /** Real values to keep (IN). */
+            values: z.array(z.string().max(512)).max(200),
+            /** Also keep the NULL rows (IS NULL). */
+            blank: z.boolean().optional(),
+            /** Also keep the "Other" rows of a top-N panel: everything NOT IN these values (and NULL unless `blank`). */
+            other: z
+              .object({ values: z.array(z.string().max(512)).max(200), blank: z.boolean() })
+              .strict()
+              .nullable()
+              .optional(),
+          })
+          .strict(),
+      )
       .max(2),
   })
   .strict();
@@ -152,6 +173,8 @@ export const aggregateResultSchema = z
               .strict(),
           ),
           rows: z.array(z.array(cell)).max(MAX_AGGREGATE_ROWS),
+          /** Parallel to `rows` for panels with a category cell (breakdown, top N, category x time); a blank or other row has a null cell. */
+          kinds: z.array(rowKindSchema).max(MAX_AGGREGATE_ROWS).optional(),
           sql: z.string(),
         })
         .strict(),

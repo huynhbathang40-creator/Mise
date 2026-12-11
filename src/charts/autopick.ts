@@ -32,7 +32,9 @@ export function pickPrimaryMeasure(measures: readonly PickColumn[]): PickColumn 
   const named = measures.filter((c) => PRIMARY_NAME.test(c.name));
   const pool = named.length > 0 ? named : measures;
   return (
-    [...pool].sort((a, b) => sumOf(b) - sumOf(a) || a.missing - b.missing || a.name.localeCompare(b.name))[0] ?? null
+    [...pool].sort(
+      (a, b) => sumOf(b) - sumOf(a) || a.missing - b.missing || a.name.localeCompare(b.name),
+    )[0] ?? null
   );
 }
 
@@ -42,7 +44,10 @@ export function pickPrimaryDate(columns: readonly PickColumn[]): PickColumn | nu
   return (
     columns
       .filter((c) => c.semantic_type === 'date' || c.semantic_type === 'year')
-      .sort((a, b) => rank(a) - rank(b) || a.missing - b.missing || b.distinct_approx - a.distinct_approx)[0] ?? null
+      .sort(
+        (a, b) =>
+          rank(a) - rank(b) || a.missing - b.missing || b.distinct_approx - a.distinct_approx,
+      )[0] ?? null
   );
 }
 
@@ -55,7 +60,12 @@ export function pickKeyCategories(columns: readonly PickColumn[]): PickColumn[] 
         c.distinct_approx >= KEY_CATEGORY_MIN &&
         c.distinct_approx <= KEY_CATEGORY_MAX,
     )
-    .sort((a, b) => a.missing - b.missing || a.distinct_approx - b.distinct_approx || a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        a.missing - b.missing ||
+        a.distinct_approx - b.distinct_approx ||
+        a.name.localeCompare(b.name),
+    )
     .slice(0, 2);
 }
 
@@ -69,9 +79,15 @@ export function pickTopNColumn(columns: readonly PickColumn[]): PickColumn | nul
       .filter(
         (c) =>
           c.semantic_type === 'high_card_text' ||
-          ((c.semantic_type === 'category' || c.semantic_type === 'geo') && c.distinct_approx > KEY_CATEGORY_MAX),
+          ((c.semantic_type === 'category' || c.semantic_type === 'geo') &&
+            c.distinct_approx > KEY_CATEGORY_MAX),
       )
-      .sort((a, b) => a.missing - b.missing || b.distinct_approx - a.distinct_approx || a.name.localeCompare(b.name))[0] ?? null
+      .sort(
+        (a, b) =>
+          a.missing - b.missing ||
+          b.distinct_approx - a.distinct_approx ||
+          a.name.localeCompare(b.name),
+      )[0] ?? null
   );
 }
 
@@ -101,7 +117,10 @@ const COUNT: Measure = { agg: 'count', column: null };
 export function buildDashboardSpec(columns: readonly PickColumn[]): DashboardSpec {
   const measures = columns.filter((c) => c.semantic_type === 'measure');
   const primary = pickPrimaryMeasure(measures);
-  const second = measures.filter((c) => c !== primary).sort((a, b) => sumOf(b) - sumOf(a) || a.name.localeCompare(b.name))[0] ?? null;
+  const second =
+    measures
+      .filter((c) => c !== primary)
+      .sort((a, b) => sumOf(b) - sumOf(a) || a.name.localeCompare(b.name))[0] ?? null;
   const date = pickPrimaryDate(columns);
   const cats = pickKeyCategories(columns);
   const highCard = pickTopNColumn(columns);
@@ -118,18 +137,22 @@ export function buildDashboardSpec(columns: readonly PickColumn[]): DashboardSpe
       ]
     : [{ id: 'rows', measure: COUNT }];
   if (second) kpis.push({ id: 'second', measure: sum(second.name) });
-  else if (cats[0]) kpis.push({ id: 'distinct', measure: { agg: 'count_distinct', column: cats[0].name } });
-  else if (highCard) kpis.push({ id: 'distinct', measure: { agg: 'count_distinct', column: highCard.name } });
+  else if (cats[0])
+    kpis.push({ id: 'distinct', measure: { agg: 'count_distinct', column: cats[0].name } });
+  else if (highCard)
+    kpis.push({ id: 'distinct', measure: { agg: 'count_distinct', column: highCard.name } });
 
   const panels: Panel[] = [];
-  if (date && grain) panels.push({ id: 'trend', kind: 'trend', chart: 'line', measure, date: date.name, grain });
+  if (date && grain)
+    panels.push({ id: 'trend', kind: 'trend', chart: 'line', measure, date: date.name, grain });
 
   // Breakdown: horizontal bar sorted desc; a donut only for at most 5 parts of a non-negative sum.
   cats.forEach((c, i) =>
     panels.push({
       id: `by-${i + 1}`,
       kind: 'breakdown',
-      chart: c.distinct_approx <= DONUT_MAX && partToWhole && measure.agg === 'sum' ? 'donut' : 'bar',
+      chart:
+        c.distinct_approx <= DONUT_MAX && partToWhole && measure.agg === 'sum' ? 'donut' : 'bar',
       measure,
       category: c.name,
     }),
@@ -137,7 +160,14 @@ export function buildDashboardSpec(columns: readonly PickColumn[]): DashboardSpe
   // No measure and no key category: count the first category (any size under 13 values) instead; a wider one gets the top-N below.
   if (!primary && cats.length === 0 && !highCard) {
     const any = columns.find((c) => c.semantic_type === 'category' || c.semantic_type === 'geo');
-    if (any) panels.push({ id: 'by-1', kind: 'breakdown', chart: 'bar', measure: COUNT, category: any.name });
+    if (any)
+      panels.push({
+        id: 'by-1',
+        kind: 'breakdown',
+        chart: 'bar',
+        measure: COUNT,
+        category: any.name,
+      });
   }
 
   const timeCat = date ? cats.find((c) => c.distinct_approx <= CATEGORY_TIME_MAX) : undefined;
@@ -151,9 +181,33 @@ export function buildDashboardSpec(columns: readonly PickColumn[]): DashboardSpe
       grain,
       category: timeCat.name,
     });
-  if (highCard) panels.push({ id: 'top-1', kind: 'top_n', chart: 'bar', measure, category: highCard.name, limit: TOP_N, other: true });
-  if (primary && !date) panels.push({ id: 'dist', kind: 'distribution', chart: 'histogram', measure: { agg: 'sum', column: primary.name }, bins: HISTOGRAM_BINS });
-  if (primary && second) panels.push({ id: 'rel', kind: 'relationship', chart: 'scatter', x: primary.name, y: second.name, sample: SCATTER_SAMPLE });
+  if (highCard)
+    panels.push({
+      id: 'top-1',
+      kind: 'top_n',
+      chart: 'bar',
+      measure,
+      category: highCard.name,
+      limit: TOP_N,
+      other: true,
+    });
+  if (primary && !date)
+    panels.push({
+      id: 'dist',
+      kind: 'distribution',
+      chart: 'histogram',
+      measure: { agg: 'sum', column: primary.name },
+      bins: HISTOGRAM_BINS,
+    });
+  if (primary && second)
+    panels.push({
+      id: 'rel',
+      kind: 'relationship',
+      chart: 'scatter',
+      x: primary.name,
+      y: second.name,
+      sample: SCATTER_SAMPLE,
+    });
 
   return dashboardSpecSchema.parse({
     mise_dashboard: 1,

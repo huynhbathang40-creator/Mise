@@ -16,9 +16,9 @@ const CSV = [
   '2026-03-30,East,Fay,30,7',
 ].join('\n');
 
-async function setup() {
+async function setup(csv: string = CSV) {
   const e = makeEngine();
-  const bytes = new TextEncoder().encode(CSV);
+  const bytes = new TextEncoder().encode(csv);
   const info = await e.call('inspectFile', { bytes: toBuffer(bytes), file_name: 'f.csv', kind: 'csv' });
   await e.call('loadFile', { bytes: toBuffer(bytes), file_name: 'f.csv', kind: 'csv', delimiter: info.delimiter, encoding: info.encoding, sheet: null, header_row: info.header_row, sample_rows: null });
   return e;
@@ -55,8 +55,42 @@ describe('aggregate', () => {
     });
     expect(r.panels[0]?.rows).toEqual([['North', 290], ['South', 110], ['Central', 80], ['East', 30]]);
     // Customers: Cy 150, Ann 100, Di 80, Bob 50, Ed 60, (blank) 40, Fay 30. Top 2 = Cy, Ann; Other = 260.
-    expect(r.panels[1]?.rows).toEqual([['Cy', 150], ['Ann', 100], ['Other', 260]]);
+    expect(r.panels[1]?.rows).toEqual([['Cy', 150], ['Ann', 100], [null, 260]]);
+    expect(r.panels[1]?.kinds).toEqual(['value', 'value', 'other']);
     expect(r.panels[1]?.sql).toContain('GROUP BY');
+  });
+
+  it('a real "Other" and a real "(blank)" stay values, apart from NULL and the Other row; filters follow the flag', async () => {
+    const csv = ['Order Date,Customer,Amount', ...[['Other', 10], ['(blank)', 20], ['', 30], ['A', 100], ['B', 90], ['C', 5], ['D', 4]].map(([c, a]) => `2026-01-05,${c},${a}`)].join('\n');
+    const e = await setup(csv);
+    const s = spec({
+      kpis: [{ id: 'total', measure: sum }],
+      panels: [
+        { id: 'top2', kind: 'top_n', chart: 'bar', measure: sum, category: 'Customer', limit: 2, other: true },
+        { id: 'top3', kind: 'top_n', chart: 'bar', measure: sum, category: 'Customer', limit: 3, other: true },
+        { id: 'by', kind: 'breakdown', chart: 'bar', measure: sum, category: 'Customer' },
+      ],
+      filters: { date: 'Order Date', categories: ['Customer'] },
+    });
+    const run = (categories: FilterState['categories']) => e.call('aggregate', { spec: s, filters: { date_from: null, date_to: null, categories } });
+    const r = await run([]);
+    expect(r.panels[0]?.rows).toEqual([['A', 100], ['B', 90], [null, 69]]);
+    expect(r.panels[0]?.kinds).toEqual(['value', 'value', 'other']);
+    // NULL (30) is a top-3 value, so Other is 10 + 20 + 5 + 4.
+    expect(r.panels[1]?.rows).toEqual([['A', 100], ['B', 90], [null, 30], [null, 39]]);
+    expect(r.panels[1]?.kinds).toEqual(['value', 'value', 'blank', 'other']);
+    const by = r.panels[2];
+    expect(by?.rows.filter((_, i) => by.kinds?.[i] === 'value').map((x) => x[0])).toContain('Other');
+    expect(by?.rows.filter((_, i) => by.kinds?.[i] === 'value').map((x) => x[0])).toContain('(blank)');
+    expect(by?.kinds?.filter((k) => k === 'blank')).toHaveLength(1);
+    expect(by?.kinds).not.toContain('other');
+    // Filters: the value "Other" is 10, the flag blank is NULL (30), the flag other is NOT IN top-N (69, NULL included).
+    expect((await run([{ column: 'Customer', values: ['Other'] }])).kpis[0]?.value).toBe(10);
+    expect((await run([{ column: 'Customer', values: ['(blank)'] }])).kpis[0]?.value).toBe(20);
+    expect((await run([{ column: 'Customer', values: [], blank: true }])).kpis[0]?.value).toBe(30);
+    expect((await run([{ column: 'Customer', values: [], other: { values: ['A', 'B'], blank: false } }])).kpis[0]?.value).toBe(69);
+    expect((await run([{ column: 'Customer', values: [], other: { values: ['A', 'B', 'C'], blank: true } }])).kpis[0]?.value).toBe(34); // Other, (blank) strings and D
+    expect((await run([{ column: 'Customer', values: ['A'], blank: true }])).kpis[0]?.value).toBe(130);
   });
 
   it('trend buckets by grain and category_time pivots by category', async () => {

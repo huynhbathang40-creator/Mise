@@ -4,17 +4,26 @@ import type { Grain } from '../contracts/dashboard.ts';
 export type ChartLocale = 'en' | 'vi';
 const tag = (l: ChartLocale) => (l === 'vi' ? 'vi-VN' : 'en-US');
 
-export function formatNumber(n: number, locale: ChartLocale, opts?: Intl.NumberFormatOptions): string {
+export function formatNumber(
+  n: number,
+  locale: ChartLocale,
+  opts?: Intl.NumberFormatOptions,
+): string {
   return new Intl.NumberFormat(tag(locale), { maximumFractionDigits: 2, ...opts }).format(n);
 }
 
 /** Short form for axis ticks and bar labels (1.2K, 3,4 tr). */
 export function formatCompact(n: number, locale: ChartLocale): string {
-  return new Intl.NumberFormat(tag(locale), { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  return new Intl.NumberFormat(tag(locale), {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(n);
 }
 
 export function formatPercent(fraction: number, locale: ChartLocale): string {
-  return new Intl.NumberFormat(tag(locale), { style: 'percent', maximumFractionDigits: 1 }).format(fraction);
+  return new Intl.NumberFormat(tag(locale), { style: 'percent', maximumFractionDigits: 1 }).format(
+    fraction,
+  );
 }
 
 const parts = (iso: string) => {
@@ -27,7 +36,8 @@ export function formatBucket(iso: string, grain: Grain, locale: ChartLocale): st
   const p = parts(iso);
   if (!p) return iso;
   const date = new Date(Date.UTC(p.y, p.m - 1, p.d));
-  const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(tag(locale), { timeZone: 'UTC', ...o }).format(date);
+  const fmt = (o: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(tag(locale), { timeZone: 'UTC', ...o }).format(date);
   switch (grain) {
     case 'year':
       return String(p.y);

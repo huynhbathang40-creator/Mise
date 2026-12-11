@@ -1,12 +1,32 @@
 // The only file that imports ECharts (build contract §2). Modular imports: charts and components are registered once,
 // SVG renderer only (less memory on phones; v1 never draws more than 5,000 points, the line where canvas would pay off).
 import { BarChart, BoxplotChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
-import { AriaComponent, DataZoomComponent, DatasetComponent, GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
+import {
+  AriaComponent,
+  DataZoomComponent,
+  DatasetComponent,
+  GridComponent,
+  LegendComponent,
+  TooltipComponent,
+} from 'echarts/components';
 import { init, use } from 'echarts/core';
 import type { EChartsCoreOption } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
 
-use([BarChart, LineChart, PieChart, ScatterChart, BoxplotChart, GridComponent, TooltipComponent, DataZoomComponent, AriaComponent, DatasetComponent, LegendComponent, SVGRenderer]);
+use([
+  BarChart,
+  LineChart,
+  PieChart,
+  ScatterChart,
+  BoxplotChart,
+  GridComponent,
+  TooltipComponent,
+  DataZoomComponent,
+  AriaComponent,
+  DatasetComponent,
+  LegendComponent,
+  SVGRenderer,
+]);
 
 export interface ChartHandle {
   setOption(option: EChartsCoreOption): void;
@@ -23,7 +43,9 @@ export function createChart(el: HTMLElement, theme: Record<string, unknown>): Ch
     setOption: (option) => chart.setOption(option, { notMerge: true }),
     resize: () => chart.resize(),
     onPick: (cb) => {
-      chart.on('click', (p) => cb({ dataIndex: p.dataIndex ?? -1, seriesName: p.seriesName ?? '', name: p.name ?? '' }));
+      chart.on('click', (p) =>
+        cb({ dataIndex: p.dataIndex ?? -1, seriesName: p.seriesName ?? '', name: p.name ?? '' }),
+      );
     },
     dispose: () => chart.dispose(),
   };

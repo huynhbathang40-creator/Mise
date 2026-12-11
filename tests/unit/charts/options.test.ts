@@ -20,13 +20,13 @@ type Opt = Record<string, any>;
 const build = (p: Panel, d: PanelData, c: ChartContext = ctx()) => buildOption(p, d, c) as Opt;
 
 const breakdown: Panel = { id: 'by-1', kind: 'breakdown', chart: 'bar', measure: sum, category: 'Region' };
-const breakdownData = data(cols('text', 'number'), [['North', 1200], ['South', 850], ['(blank)', 10]]);
+const breakdownData: PanelData = { ...data(cols('text', 'number'), [['North', 1200], ['South', 850], [null, 10]]), kinds: ['value', 'value', 'blank'] };
 
 describe('every option is accessible and reads only the aggregate rows', () => {
   const panels: [Panel, PanelData][] = [
     [breakdown, breakdownData],
     [{ ...breakdown, chart: 'donut' }, breakdownData],
-    [{ id: 'top-1', kind: 'top_n', chart: 'bar', measure: sum, category: 'Customer', limit: 10, other: true }, data(cols('text', 'number'), [['Ann', 5], ['Other', 2]])],
+    [{ id: 'top-1', kind: 'top_n', chart: 'bar', measure: sum, category: 'Customer', limit: 10, other: true }, { ...data(cols('text', 'number'), [['Ann', 5], [null, 2]]), kinds: ['value', 'other'] }],
     [{ id: 'trend', kind: 'trend', chart: 'area', measure: sum, date: 'D', grain: 'month' }, data(cols('date', 'number'), [['2026-01-01', 1], ['2026-02-01', 2]])],
     [{ id: 'ct', kind: 'category_time', chart: 'stacked_bar', measure: sum, date: 'D', grain: 'month', category: 'Region' }, data(cols('date', 'text', 'number'), [['2026-01-01', 'N', 1], ['2026-01-01', 'S', 2], ['2026-02-01', 'N', 3]])],
     [{ id: 'h', kind: 'distribution', chart: 'histogram', measure: sum, bins: 2 }, data(cols('number', 'number', 'number'), [[0, 5, 3], [5, 10, 4]])],
@@ -42,10 +42,18 @@ describe('every option is accessible and reads only the aggregate rows', () => {
   });
   it('breakdown bars: largest on top, rows are the dataset, labels localized', () => {
     const o = build(breakdown, breakdownData);
-    expect(o.dataset.source).toBe(breakdownData.rows);
+    expect(o.dataset.source).toEqual([['North', 1200], ['South', 850], ['(blank)', 10]]);
     expect(o.yAxis.inverse).toBe(true);
-    expect(o.yAxis.axisLabel.formatter('(blank)')).toBe('(blank)');
-    expect(build(breakdown, breakdownData, ctx({ labels: { ...chartLabels(makeT('vi')) } })).yAxis.axisLabel.formatter('(blank)')).toBe('(trống)');
+    expect(build(breakdown, breakdownData, ctx({ labels: { ...chartLabels(makeT('vi')) } })).dataset.source[2][0]).toBe('(trống)');
+  });
+  it('a real "Other" or "(blank)" stays a value; the flagged rows get bracketed words so the two never merge', () => {
+    const d: PanelData = { ...data(cols('text', 'number'), [['Other', 9], ['(blank)', 8], [null, 7], [null, 6]]), kinds: ['value', 'value', 'blank', 'other'] };
+    const top: Panel = { id: 'top-1', kind: 'top_n', chart: 'bar', measure: sum, category: 'Customer', limit: 3, other: true };
+    expect(build(top, d).dataset.source.map((r: unknown[]) => r[0])).toEqual(['Other', '(blank)', '[(blank)]', '[Other]']);
+    const m = toTable(top, d, ctx());
+    expect(m.rows.map((r) => r[0])).toEqual(['Other', '(blank)', '[(blank)]', '[Other]']);
+    expect(m.filterKinds).toEqual(['value', 'value', 'blank', 'other']);
+    expect(m.filterValues).toEqual(['Other', '(blank)', null, null]);
   });
   it('a long trend gets pinch/drag zoom and a slider; a short one does not', () => {
     const trend: Panel = { id: 'trend', kind: 'trend', chart: 'line', measure: sum, date: 'D', grain: 'day' };
@@ -72,7 +80,8 @@ describe('View as table is the same data as the chart', () => {
     expect(m.headers).toEqual(['Region', 'Total Amount']);
     expect(m.rows).toEqual([['North', '1,200'], ['South', '850'], ['(blank)', '10']]);
     expect(m.filterColumn).toBe(0);
-    expect(m.filterValues).toEqual(['North', 'South', '(blank)']);
+    expect(m.filterValues).toEqual(['North', 'South', null]);
+    expect(m.filterKinds).toEqual(['value', 'value', 'blank']);
     const vi = toTable(breakdown, breakdownData, ctx({ locale: 'vi', labels: chartLabels(makeT('vi')) }));
     expect(vi.rows[0]).toEqual(['North', '1.200']);
     expect(vi.rows[2]?.[0]).toBe('(trống)');

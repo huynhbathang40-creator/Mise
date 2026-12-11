@@ -50,7 +50,7 @@ html { scroll-padding-block: 5rem; }
   background: var(--glass-fill-strong); box-shadow: var(--shadow-3);
   animation: sheet-in var(--duration-slow) var(--ease-spring); }
 .scrim { position: fixed; inset: 0; z-index: calc(var(--z-sheet) - 1); background: var(--scrim); }
-@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } }
+@keyframes sheet-in { from { transform: translateY(24px); } } /* transform only: an opacity fade makes axe sample half-faded text (F5) */
 
 /* Solid content surface for dense data (tables, charts) */
 .card { background: var(--surface); border: 1px solid var(--separator); border-radius: var(--radius-lg);

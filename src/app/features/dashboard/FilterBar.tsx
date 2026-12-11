@@ -4,8 +4,16 @@ import type { Chip } from './filters.ts';
 import type { DashT } from './strings.ts';
 
 export function chipLabel(chip: Chip, t: DashT): string {
-  if (chip.kind === 'category')
-    return t('dash.filter.chip.category', { column: chip.column, value: chip.value });
+  if (chip.kind === 'category') {
+    const { pick } = chip;
+    const value =
+      pick.kind === 'blank'
+        ? t('dash.label.blank')
+        : pick.kind === 'other'
+          ? t('dash.label.other')
+          : pick.value;
+    return t('dash.filter.chip.category', { column: chip.column, value });
+  }
   if (chip.from && chip.to) return t('dash.filter.chip.date', { from: chip.from, to: chip.to });
   return chip.from
     ? t('dash.filter.chip.dateFrom', { from: chip.from })

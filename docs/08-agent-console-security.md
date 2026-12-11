@@ -1505,3 +1505,29 @@ dynamic import. 324 Function/build/auth tests pass. Live T/N/CN/B10 header check
 | L8 | low | knowledge/security-privacy-expert/examples/02-path-guard.mjs | DENY lacks `account.html`, `vendor/**` (now in paths.ts). | meta-agent |
 
 Owner step before release: none for the Supabase origin any more (2026-12-11, netlify-engineer): `scripts/gen-headers.mjs` writes `dist/_headers` from `VITE_SUPABASE_URL` at build time. New owner step: set `RATE_LIMIT_SALT` (secret, 16+ characters). M2, M3, L2, L3, L5, L7 fixed in that change.
+
+## Re-check after fixes (security gate, 2026-12-11, commits 8f32ce4, e47b76f)
+
+**Verdict: release gate PASS**, conditional on the owner setting `RATE_LIMIT_SALT` and on `scripts/check-headers.sh <prod-url>`
+passing on the first deploy (it is the only proof of Netlify's `/agents*` glob, one CSP per route and HSTS de-dup).
+
+Closed: H1 (`originMatches` → 403 before the body, missing Origin → 403, tested) · H2 (`valueLooksPersonal` on every label, canary
+test) · H3 (fresh nested worker per parse, 20 s timeout, terminate on every outcome, plain-field copy; only `xlsx-worker.ts`
+imports SheetJS) · M1 (boundary rule + `mise.auth` / `api/(agents|auth)` screening incl. `+`-joined strings) · M2 (`dist/_headers`
+generated, one CSP rule per route, origin regex-pinned to `https://<20>.supabase.co` so no header injection, `--verify` after build,
+Supabase only on `/agents*` and `/account*`, no SPA catch-all) · M3 · L1 (`between_tools` is the documented thinking-off form for
+claude-sonnet-5-5, valid at effort `low`, no other field; Haiku keeps `disabled` at `low`) · L2 · L3 (HMAC, fails closed) · L4 · L5 ·
+L6 · L7 (`require-trusted-types-for 'script'; trusted-types 'none'` on `/agents*` only). README env table accurate: no values,
+`ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` / service-role / JWT secret listed as never set.
+
+Runs: `npm run build` ok (21 header rules); `check:secrets` ok (57 files); dist grep of 322 prompt/knowledge snippets from 17 agents
+plus `agents.json`, `<knowledge_file`, `knowledgeText`, env names: 0 hits; 450 related tests pass (one build test failed once from a
+parallel vite build, passed on rerun).
+
+| # | Sev | Remaining item and fix | Owner |
+|---|---|---|---|
+| R1 | low | `/clean/`, `/learn/` etc. (trailing slash) may be served by the redirects but match no exact header rule → app shell without CSP. Add them to check-headers.sh; if they fail, add `/clean/` rules or a 301 | netlify-engineer |
+| R2 | low | Trusted Types on `/agents` is only text-tested; add a Playwright smoke of the console under the generated CSP (fallback: `AGENTS_EXTRA = {}`) | qa-engineer |
+| R3 | low | `import('../api/' + x)` with a variable passes screening (Vite globs it). Block `import(` with any non-literal argument in the strict zone | agent-console-engineer |
+| R4 | info | `xlsx-runner.ts` trusts the worker's `code`; check it against the `ErrorCode` list | data-profiling-engineer |
+| L8 | low | still open: example 02 DENY lacks `account.html`, `vendor/**` | meta-agent |

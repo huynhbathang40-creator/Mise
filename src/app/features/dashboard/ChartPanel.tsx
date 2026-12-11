@@ -3,9 +3,10 @@
 import { useMemo, useState } from 'react';
 import { buildOption, chartHeight } from '../../../charts/options.ts';
 import { bucketRange } from '../../../charts/format.ts';
-import { localizeLabel, toTable } from '../../../charts/table.ts';
+import { categoryCell, displayData, toTable } from '../../../charts/table.ts';
 import type { ChartContext, PanelData } from '../../../charts/types.ts';
 import type { Panel } from '../../../contracts/dashboard.ts';
+import type { CategoryPick } from './filters.ts';
 import type { Locale } from '../../../locales/index.ts';
 import { useReducedMotion } from './appearance.ts';
 import { ChartCanvas } from './ChartCanvas.tsx';
@@ -16,7 +17,7 @@ import { chartLabels, panelTitle, summarize } from './titles.ts';
 import type { Slot } from './useAggregates.ts';
 
 export interface PanelActions {
-  filterCategory(column: string, value: string): void;
+  filterCategory(column: string, pick: CategoryPick): void;
   filterDate(from: string, to: string): void;
 }
 
@@ -58,17 +59,32 @@ export function ChartPanel({
 
   const filterable =
     panel.kind === 'breakdown' || panel.kind === 'top_n' || panel.kind === 'category_time';
+  /** The pick behind a row, from its kind (never from its text): "Other" carries the shown values it excludes. */
+  const pickAt = (row: number): CategoryPick | null => {
+    const at = categoryCell(panel);
+    if (!data || at === null) return null;
+    const kind = data.kinds?.[row] ?? 'value';
+    if (kind === 'blank') return { kind: 'blank' };
+    if (kind === 'other') {
+      const shown = data.rows
+        .filter((_, i) => (data.kinds?.[i] ?? 'value') === 'value')
+        .map((r) => String(r[at]));
+      return { kind: 'other', values: shown, blank: data.kinds?.includes('blank') ?? false };
+    }
+    const v = data.rows[row]?.[at];
+    return typeof v === 'string' ? { kind: 'value', value: v } : null;
+  };
   const pick = (p: Pick) => {
     if (!data) return;
     if (panel.kind === 'breakdown' || panel.kind === 'top_n') {
-      const v = data.rows[p.dataIndex]?.[0];
-      if (typeof v === 'string') actions.filterCategory(panel.category, v);
+      const k = pickAt(p.dataIndex);
+      if (k) actions.filterCategory(panel.category, k);
     } else if (panel.kind === 'category_time') {
-      // The series is named with the localized label: find the engine's value behind it.
-      const raw = data.rows
-        .map((r) => String(r[1]))
-        .find((c) => localizeLabel(c, view?.ctx as ChartContext) === p.seriesName);
-      if (raw !== undefined) actions.filterCategory(panel.category, raw);
+      // The series is named with the display label: find the row (and so the kind) behind it.
+      const shown = view ? displayData(panel, data, view.ctx).rows : [];
+      const row = shown.findIndex((r) => String(r[1]) === p.seriesName);
+      const k = row >= 0 ? pickAt(row) : null;
+      if (k) actions.filterCategory(panel.category, k);
     } else if (panel.kind === 'trend') {
       const v = data.rows[p.dataIndex]?.[0];
       const range = typeof v === 'string' ? bucketRange(v, panel.grain) : null;
@@ -134,7 +150,14 @@ export function ChartPanel({
                 id={id}
                 caption={t('dash.chart.tableOf', { title })}
                 model={view.table}
-                onFilter={filterable ? (v) => actions.filterCategory(panel.category, v) : undefined}
+                onFilter={
+                  filterable
+                    ? (row) => {
+                        const k = pickAt(row);
+                        if (k) actions.filterCategory(panel.category, k);
+                      }
+                    : undefined
+                }
                 t={t}
               />
             ) : (

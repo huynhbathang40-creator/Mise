@@ -1,6 +1,5 @@
 // The accessible alternative to every chart: the same aggregate rows as a real table. Category cells are buttons, so the
 // cross-filter works by keyboard and screen reader too (a bar tap is not the only way to filter).
-import { OTHER_LABEL } from '../../../contracts/dashboard.ts';
 import type { TableModel } from '../../../charts/table.ts';
 import type { DashT } from './strings.ts';
 
@@ -14,7 +13,8 @@ export function DataTable({
   id: string;
   caption: string;
   model: TableModel;
-  onFilter?: (value: string) => void;
+  /** Called with the row index; the panel turns it into a pick from the row's kind. */
+  onFilter?: (row: number) => void;
   t: DashT;
 }) {
   return (
@@ -36,17 +36,11 @@ export function DataTable({
           {model.rows.map((row, r) => (
             <tr key={r}>
               {row.map((cell, c) => {
-                const raw = model.filterValues[r];
-                const filterable =
-                  onFilter &&
-                  c === model.filterColumn &&
-                  raw !== null &&
-                  raw !== undefined &&
-                  raw !== OTHER_LABEL;
+                const filterable = !!onFilter && c === model.filterColumn && !!model.filterKinds[r];
                 return c === 0 ? (
                   <th key={c} scope="row">
                     {filterable ? (
-                      <FilterButton cell={cell} raw={raw} onFilter={onFilter} t={t} />
+                      <FilterButton cell={cell} onFilter={() => onFilter?.(r)} t={t} />
                     ) : (
                       cell
                     )}
@@ -54,7 +48,7 @@ export function DataTable({
                 ) : (
                   <td key={c}>
                     {filterable ? (
-                      <FilterButton cell={cell} raw={raw} onFilter={onFilter} t={t} />
+                      <FilterButton cell={cell} onFilter={() => onFilter?.(r)} t={t} />
                     ) : (
                       cell
                     )}
@@ -69,23 +63,13 @@ export function DataTable({
   );
 }
 
-function FilterButton({
-  cell,
-  raw,
-  onFilter,
-  t,
-}: {
-  cell: string;
-  raw: string;
-  onFilter: (v: string) => void;
-  t: DashT;
-}) {
+function FilterButton({ cell, onFilter, t }: { cell: string; onFilter: () => void; t: DashT }) {
   return (
     <button
       type="button"
       className="btn btn-secondary dash-table-filter"
       aria-label={t('dash.chart.filterTo', { value: cell })}
-      onClick={() => onFilter(raw)}
+      onClick={onFilter}
     >
       {cell}
     </button>
