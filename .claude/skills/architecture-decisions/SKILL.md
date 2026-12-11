@@ -9,8 +9,9 @@ user-invocable: false
 
 ## Fixed by the owner (docs/decisions.md): do not re-open
 Static PWA on Netlify · all file processing in the browser (DuckDB-WASM in a worker) · Functions
-only for Claude, GitHub and the World Bank proxy · Supabase Auth only for `/agents` · Netlify Blobs
-the only server state · Vite + TS + React, vite-plugin-pwa, SheetJS, ECharts · Free plan.
+only for Claude, GitHub and the World Bank proxy · optional Supabase Auth accounts everywhere, but only `/agents`
+(and `/api/agents/*`) requires login + `super_admin` (D17); Supabase holds account data only (D19) · Netlify Blobs
+the only app server state · Vite + TS + React, vite-plugin-pwa, SheetJS, ECharts · Free plan.
 
 ## ADR format (`docs/adr/NNNN-title.md`)
 ```markdown

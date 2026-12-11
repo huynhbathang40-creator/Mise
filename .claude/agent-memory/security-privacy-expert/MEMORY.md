@@ -1,0 +1,1 @@
+- [SheetJS npm accepted risk](sheetjs-npm-accepted-risk.md) — xlsx@0.18.5 used (CDN blocked); Medium risk, mitigations in docs/08 checklist item 12

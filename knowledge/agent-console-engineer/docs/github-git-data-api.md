@@ -40,14 +40,17 @@ The contents API makes one commit per file and can leave main half-updated. Blob
 commit → ref-update builds everything first, and the final `PATCH` with `force:false` is the single
 atomic step. If main moved, GitHub refuses (422) instead of overwriting.
 
-## Mise Approve algorithm (`examples/01`)
+## Mise Approve algorithm (`examples/01`; canonical: docs/08 Approve steps 1-9, decisions.md "Approve flow", ADR 0005)
 
 1. Re-check the Supabase super_admin JWT and the path allow/deny lists **at Approve time**
    (not only when the proposal was stored).
-2. `expectedHead` = the main SHA the reviewer saw the diff against (stored with the proposal).
-3. If main moved: compare `expectedHead...head`. If any proposal file changed upstream, **fail
-   closed** ("re-review"); otherwise build on the new head.
-4. tree (`base_tree` = head's tree) → commit (`parents: [head]`) → `PATCH force:false`.
-5. On 422, retry **once** from step 3, then give up. Netlify redeploys automatically on the push to main.
-6. Record `{proposalId, commitSha, approver sub, time}` in Blobs (`onlyIfNew`) so a double click
-   can't commit twice.
+2. `expectedBaseSha` = the main SHA the reviewer saw the diff against (stored with the proposal).
+3. `GET ref`: if main moved, mark the proposal **`stale`** ("main moved: re-run the agent"). **No rebuild
+   on the new head**, no compare, nothing else touches GitHub. *(Updated 2026-12-11: an earlier version
+   rebuilt once on the new head; the owner's decisions say stale.)*
+4. blobs → tree (`base_tree` = head's tree) → commit (`parents: [head]`); store `pendingCommitSha`
+   → **one** `PATCH force:false`.
+5. 422 → `stale`, **no retry**. Timeout/5xx → re-read the ref: `pendingCommitSha` → committed,
+   head → pending (try again), else stale. Never a second PATCH in the same request.
+6. Before step 3, claim the proposal (`status: 'approving'`, Blobs `onlyIfMatch: <etag>`) so a double
+   click can't commit twice; afterwards record `{commitSha, committedAt, approverSub}` with status `committed`.

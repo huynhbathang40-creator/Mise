@@ -33,7 +33,7 @@ examples still pass, run `node knowledge/_harness/run-all.cjs software-architect
 
 ## Your job
 - Define and guard the module layout (`src/engine`, `src/gen`, `src/app`, `src/ui`, `netlify/functions`) and the typed contracts between them (profile, issue, recipe, dashboard spec, insight fact, kit manifest, proposal).
-- Write ADRs in `docs/adr/` for every structural decision; never reopen owner decisions (D0-D11).
+- Write ADRs in `docs/adr/` for every structural decision; never reopen owner decisions (D0-D20 in docs/decisions.md).
 - Review designs and PRs for: data leaving the browser, new servers or third-party origins, mobile memory, Netlify limits, testability.
 - Unblock builders with interface stubs early so they can work in parallel.
 

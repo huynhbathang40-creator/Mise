@@ -74,6 +74,11 @@ Sources:
   `onlyIfMatch`, a stale writer rejected and metadata carried forward, on a real local BlobsServer.
 - `examples/02-function-config-and-headers.mts`: a typed function with path, method and rateLimit
   config and its own security headers, run in-process with a key that never reaches the response.
-- `examples/03-netlify.toml` + `03-check-netlify-toml.py`: Mise's toml (CSP, HSTS, caching for
-  `/assets/*`, `sw.js` no-cache, manifest type) and a checker that catches secrets in toml, a
-  functions directory inside publish, ignored headers and a weak CSP.
+- `examples/03-netlify.toml` + `03-check-netlify-toml.py`: Mise's path-A toml (exact `/auth/v1/*` rules,
+  always-on `/rest/*` 404 guard, `/api/*` 404, `/agents`, SPA fallback; one CSP rule, HSTS, `/assets/*`
+  caching, `sw.js` no-cache, manifest type) and a checker that catches secrets in toml, a functions directory
+  other than `netlify/functions` or inside publish, `[context.deploy-preview]`/branch config (D2), ignored
+  headers, a weak CSP, **any route matched by 0 or 2+ CSP rules**, a missing or late `/rest/*` guard, wildcard
+  or `:splat` `/rest/` rules and proxies to anything but `<ref>.supabase.co` with the same path
+  (docs/07 "netlify.toml" + VS2; updated 2026-12-11). Deploy Previews themselves are a UI switch: the toml
+  cannot turn them off.

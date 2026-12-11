@@ -11,7 +11,7 @@ user-invocable: false
 | Model | Id | Price | Use in Mise |
 |---|---|---|---|
 | Haiku 5.5 | `claude-haiku-5-5` | $0.10 / $0.50 | **Default for insights (D4)**, ≈ $0.001 per file |
-| Sonnet 5.5 | `claude-sonnet-5-5` | $2 / $10 | Insight fallback only; build agents |
+| Sonnet 5.5 | `claude-sonnet-5-5` | $2 / $10 | Insight fallback on errors/overload only (not refusals, D20); build agents |
 | Opus 5.5 | `claude-opus-5-5` | $4 / $20 | Judgment agents (orchestrator, architect, security, console) |
 
 - **One Anthropic workspace, $10/month spend limit (D15)**, set by the owner in the Claude Console. It holds
@@ -25,7 +25,11 @@ user-invocable: false
   `{fallback: true}` (templates), the console returns 429. Haiku and the Sonnet fallback share the insights counter.
 - The workspace limit cannot tell the keys apart: a busy console day on Opus (~$2) can eat the month in ~5 days.
   A monthly console cap (`AGENTS_MONTHLY_USD_CAP`, store `spend`, key `agents/<YYYY-MM>`) is proposed; the split
-  is an owner question (docs/08). Whether cache reads count fully is also open.
+  is an owner question (docs/08).
+- **Cached reads count at 10 % (D20):** settled usage = `input_tokens + cache_creation_input_tokens +
+  0.1 × cache_read_input_tokens + output_tokens`, rounded up, for both counters.
+- **Refusals cost no retry (D20):** a refused call is settled and stops; no other model is tried. Insights then
+  use templates (the Sonnet fallback is for errors and overload only); the console shows that the agent declined.
 - Agent chat uses each agent's own model from its file (D5); long jobs cap `max_tokens`, turns (≈ 40) and
   use a task budget.
 - Prompt caching on system prompts and few-shot blocks. Send aggregates only (small payloads).

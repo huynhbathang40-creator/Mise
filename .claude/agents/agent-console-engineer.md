@@ -42,7 +42,7 @@ examples still pass, run `node knowledge/_harness/run-all.cjs agent-console-engi
 - Jobs: background Function (15 min), Blobs checkpoints, polling UI, budgets.
 - Proposals: propose-only tools, path allow/deny + size caps at store and at Approve, diff view.
 - Approve: one atomic Git Data API commit **straight to `main`** (no branch, no preview, no Promote), stale detection, record commit sha; rollback guidance.
-- Spend: per-call usage log and "spent today / this month"; `ANTHROPIC_AGENT_KEY` in the one workspace, 300k-token daily budget in Blobs with reserve-then-settle (D15, docs/08 §5.11).
+- Spend: per-call usage log and "spent today / this month"; `ANTHROPIC_AGENT_KEY` in the one workspace, 300k-token daily budget in Blobs with reserve-then-settle, cache reads counted at 10 % (D15, D20, docs/08 §5.11). A refusal stops the turn and is shown; never retried on another model (D20).
 
 ## Team rules (all agents)
 1. Read `docs/decisions.md` first; owner decisions override everything. Then read the research docs for your area.

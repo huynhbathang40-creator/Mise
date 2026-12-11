@@ -603,10 +603,12 @@ const DENY  = [
   "src/contracts/**",        // G4: the insights payload schema shared by browser and Function
   "src/insights/payload/**", // G4: PII masking and small-cell suppression
   "src/app/api/**",          // G4: the only fetch() code, incl. the Supabase client wrapper (D17)
+  "src/agents/**",           // console UI: a changed UI could call Approve with the owner's session (ADR 0005)
   "src/sw/**",               // the service worker source (could cache /api/* or /auth/*; path set by PW1/frontend)
   "supabase/**",             // SQL migrations: profiles, RLS, triggers, hooks (D17)
   "**/_headers", "**/_redirects", // Netlify control files (a second CSP or a new proxy rule)
   "index.html", "agents.html",    // HTML entries (meta tags, script entry points)
+  "account.html",                 // added 2026-12-11 (Phase A gate): the path B login entry (ADR 0003)
 ];
 ```
 
@@ -624,7 +626,9 @@ const DENY  = [
 - Checked on 2026-12-11 with the guard from `examples/02` and the new entries (picomatch, run in a scratch copy
   because the harness cannot resolve `picomatch` yet, gap G8): `src/contracts/x.ts`, `src/Contracts/x.ts`,
   `src/insights/payload/mask-pii.ts`, `src/app/api/insights.ts`, `src/app/API/auth/callback.ts`, `src/sw/sw.ts`,
-  `supabase/migrations/0001_profiles.sql`, `src/_headers`, `docs/_redirects`, `index.html` → denied;
+  `supabase/migrations/0001_profiles.sql`, `src/_headers`, `docs/_redirects`, `index.html` → denied.
+  (Gap G8 is closed: `examples/02` passes in the harness as of 2026-12-11. `account.html` was added to the list at
+  the Phase A gate and must be added to `examples/02` and the `agent-safety` skill by meta-agent.) Allowed:
   `src/insights/templates/vi.ts`, `src/app/routes/clean.tsx`, `tests/e2e/login.spec.ts`, `docs/08-…md` → allowed.
 - **Diff screening (R5):** under `tests/**`, and anywhere in `src/` outside `src/app/api/`, block
   `process.env`, `Netlify.env`, `import.meta.env`, `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, remote
@@ -676,8 +680,8 @@ Verdict: **approve the separate `agents.html` entry**, with these conditions.
   `new Anthropic()` without `apiKey`.
 
 **Free plan reminder (G2):** every variable is visible to the build. That is why R1's **empty build
-environment** is a blocker: `netlify.toml` runs the build with only `PATH`, `HOME`, `VITE_SUPABASE_URL` and
-`VITE_SUPABASE_PUBLISHABLE_KEY`.
+environment** is a blocker: `netlify.toml` runs the build with only `PATH`, `HOME`, `CI`, `NODE_ENV`,
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (docs/07; `scripts/assert-clean-env.mjs` enforces it).
 
 | Name | Read by | Purpose | Secret | Where | Rotation |
 |---|---|---|---|---|---|
@@ -708,9 +712,9 @@ Supabase values.
 ### 5.11 Rate and spend limits under one workspace (D15)
 
 **Three layers, inside out:**
-1. **Per path, per day (our code, Blobs):** `budget/insights/<UTC date>` (100,000 tokens) and
-   `budget/agents/<UTC date>` (300,000 tokens), strong consistency.
-2. **Console per month (proposed, our code, Blobs):** `spend/agents/<YYYY-MM>` in micro-dollars, computed from
+1. **Per path, per day (our code, Blobs):** store `budget`, keys `insights/<UTC date>` (100,000 tokens) and
+   `agents/<UTC date>` (300,000 tokens), strong consistency (store names cannot contain `/`, docs/07).
+2. **Console per month (proposed, our code, Blobs):** store `spend`, key `agents/<YYYY-MM>`, in micro-dollars, computed from
    `usage` × a price table in `netlify/functions/_lib/` (a denied path, so agents cannot raise it). The console
    stops at `AGENTS_MONTHLY_USD_CAP`.
 3. **Workspace per month (Anthropic):** $10 for both paths together, set by the owner in the Claude Console.
@@ -1386,3 +1390,84 @@ stated status, **no** Anthropic call, **no** budget reservation, **no** GitHub w
 - Knowledge examples 01–03 re-run on 2026-12-11: 3/3 pass. Sources: `knowledge/agent-console-engineer/docs/`
   (Claude API notes retrieved 2026-12-10, GitHub Git Data API notes retrieved 2026-12-10), docs/07, docs/11 §4 and
   §7, docs/ux/02, ADR 0003–0005.
+
+# Phase B build checklist (security must-haves)
+
+Security & Privacy gate, 2026-12-11 (Phase A review). Every item is a release blocker unless marked otherwise.
+Details live in the sections cited; decisions.md wins on any conflict.
+
+1. **Only schema + aggregates leave the browser (D0, D19).** All `fetch` code lives in `src/app/api/`; the payload
+   is built only in `src/insights/payload/` (PII labels → `Item n`, groups under 5 rows dropped, no rows, samples or
+   file/sheet names) and validated by the same strict zod schema (`src/contracts/`) in the browser and the
+   Function, with a 16 KB cap. "What we send" shows the exact bytes; AI off = zero `/api/*` calls. Canary C1–C9
+   (docs/09 §3) green, with its mutation check.
+2. **`/api/insights`:** anonymous (ignores and never logs `Authorization`), POST only, `Origin` = `URL`,
+   `config.rateLimit` rule 1, client `new Anthropic({ apiKey: requireEnv("ANTHROPIC_INSIGHTS_KEY") })`, budget store
+   `budget` key `insights/<UTC date>` = 100,000 with reserve-then-settle (strong read, `onlyIfMatch`); over budget,
+   refusal (D20) or error after the Sonnet fallback → `{ fallback: true }` (templates). Logs: counts, timings,
+   tokens only.
+3. **`/api/worldbank`:** anonymous, GET only, zod whitelist of indicators, countries and dates; the outbound URL is
+   built server-side on the fixed host `api.worldbank.org` (no user-supplied host, path or redirect follow, so no
+   SSRF); response size cap and JSON-only; Blobs per-IP counter; 24 h cache. It is the only `/api/*` response the
+   service worker may cache (D16).
+4. **`/api/agents/*`:** one `requireOwner()` in `netlify/functions/_lib/auth.ts`, on every request, in the §5.3
+   order: method → `Origin` → bearer only → `jose` + JWKS, `ES256` pinned, `iss` from `VITE_SUPABASE_URL`,
+   `aud: authenticated`, `exp` → non-anonymous → `sub === AGENTS_OWNER_USER_ID` → own `profiles` row
+   `role === 'super_admin'` (RLS, caller's token + publishable key). Never `user_metadata`/`app_metadata`, no role
+   cache, any failure 503/401/403 fail closed; `auth.getUser` on state-changing calls; Approve needs a login
+   within 12 h; `job-background` uses its per-job run token (§3.1). CN1–CN13 and N10–N21 green.
+5. **Approve (D2, D3):** re-run every check server-side at store **and** at Approve: §5.8 allow/deny lists (deny
+   wins, case-insensitive, reject odd paths), 20 files / 200 KB / UTF-8 / mode `100644`, diff screening (§5.8 R5),
+   `expectedBaseSha`, one Git Data commit with `force: false`, 422 → `stale`, never a second PATCH, no model id in
+   the message. CN30–CN53 and the docs/09 §11 E2E green.
+6. **Console data hygiene:** console schemas have no dataset or attachment fields (AC1.6); four tools only;
+   model output and diffs render as text (never `dangerouslySetInnerHTML`); prompts only in
+   `netlify/functions/_generated/agents.json`, never in `dist/` (ADR 0004).
+7. **CSP (ADR 0003):** exactly one CSP header per response from non-overlapping `[[headers]]` rules:
+   `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self';
+   img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self';
+   form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests`, on every page **and `/assets/*`**. No CDN,
+   no third-party script, no inline script. Path B adds `https://<ref>.supabase.co` to `connect-src` on
+   `/account/*` and `/agents/*` only. Plus `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a minimal
+   `Permissions-Policy`, HSTS. `check-headers.sh` (B10) fails on zero or two CSPs. Wrap DuckDB `instantiate()` in a
+   timeout (without `'wasm-unsafe-eval'` it hangs silently).
+8. **Auth rewrite (path A) only after T1–T10 pass** (§5.4): narrowed endpoints, `/rest/*` 404 guard, never a
+   `/rest/v1/*` splat, no proxied reply is `text/html`. The service worker is network-only for `/api/*` (except the
+   World Bank samples), `/auth/*`, `/rest/*`, `/account/*` and `/agents/*` (T8).
+9. **Env vars (D15, §5.10).** Secret (Functions only, "Contains secret values"): `ANTHROPIC_INSIGHTS_KEY`
+   (insights), `ANTHROPIC_AGENT_KEY` (agents-chat, job-background), `GITHUB_TOKEN` (fine-grained PAT, this repo,
+   Contents R/W, 90 days). Public: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Plain: `AGENTS_OWNER_USER_ID`
+   (unset or not a UUID → console 503), `GITHUB_REPO`, `GITHUB_TOKEN_EXPIRES_AT`, the two budget values, Netlify's
+   `URL`. **Never set:** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE`, any Supabase secret /
+   service-role key, `SUPABASE_JWT_SECRET`, the Google client secret. Never a `VITE_*` secret.
+10. **Build:** `env -i` empty environment + `assert-clean-env.mjs`; `scan-secrets.mjs` over all of `dist/`
+    (incl. `.map`, workers, `sw.js`) for `sk-ant-`, `github_pat_`, `ghp_`, `sb_secret_`, `service_role`, `GOCSPX-`,
+    `agents.json`; CI grep fails on `new Anthropic()` without `apiKey`. A failed build never publishes (B1–B11).
+11. **Accounts (D17, D19):** owner runs `supabase/migrations/0001_profiles.sql` before any sign-up and
+    `supabase/manual/promote_super_admin.sql` once; supabase-js only in `src/app/api/auth.ts`, `flowType: 'pkce'`,
+    never `options.data` / `updateUser({ data })` (lint + unit test), `signOut({ scope: 'local' })`; the browser
+    never reads `profiles`; Supabase stores nothing but `auth.users` and `profiles`. N1–N9 and N17 green.
+12. **SheetJS (accepted risk, Medium, with mitigations).** `cdn.sheetjs.com` is unreachable from this
+    environment, so the npm `xlsx@0.18.5` (pinned exactly, from the lockfile) is the only option. It carries
+    known High advisories: CVE-2023-30533, prototype pollution when *reading* a crafted file (fixed in 0.19.3,
+    GitLab advisory, retrieved 2026-12-11) and CVE-2024-22363, ReDoS (fixed in 0.20.2; from memory, verify).
+    Required: (a) parse only inside a **dedicated XLSX worker**, never the main thread, the DuckDB worker or the
+    console bundle; (b) **a fresh worker per file, terminated after the parse**, so a polluted prototype dies with
+    it; (c) a hard timeout (about 20 s) that terminates the worker and shows an error (ReDoS); (d) check file size
+    before reading (D8 soft limits shown; a hard XLSX ceiling, proposed 50 MB, needs the owner's yes) and cap rows
+    with `sheetRows`; (e) read with
+    `cellFormula: false, cellHTML: false, cellStyles: false, bookVBA: false`, never `sheet_to_html`; (f) return
+    plain arrays or CSV text by `postMessage` and never merge parsed objects into app objects
+    (`Object.assign`/spread); (g) the worker's CSP `connect-src 'self'` stays, so a compromised parser still cannot
+    send data off-site. `npm audit` (B11) gets a documented exception for these two advisory ids on `xlsx` only.
+    Move to the official SheetJS tarball (≥ 0.20.3) when the CDN is reachable.
+13. **Dependencies:** lockfile and `npm ci`; exact pins for `@duckdb/duckdb-wasm`, `xlsx`, `@supabase/supabase-js`,
+    `jose`, `@anthropic-ai/sdk`; DuckDB WASM self-hosted and precached; `npm audit --omit=dev` with no High/Critical
+    beyond item 12; GitHub secret-scanning push protection and Dependabot alerts on (§5.12).
+14. **Budgets (D15, D20):** console store `budget` key `agents/<UTC date>` = 300,000 with reserve-then-settle;
+    settled usage counts cache reads at 10 %; over budget → 429; per-job `max_tokens`, about 40 turns; refusal
+    ends the turn with no retry on another model. CN57–CN62 green.
+15. **Release gate:** Security signs off only with C1–C9, B1–B11, N1–N9 + N17, CN1–CN71 and either T1–T10 (path A)
+    or the path B headers green, plus the docs/09 additions this gate asked for (hostile XLSX files, the insights
+    budget and refusal tests, the World Bank whitelist/SSRF tests, `frame-ancestors 'none'` on `/agents` in B10,
+    deny-list rows for `src/agents/**` and `account.html`). Anything not run is listed as NOT RUN.

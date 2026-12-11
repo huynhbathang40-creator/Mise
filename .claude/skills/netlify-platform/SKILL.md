@@ -38,9 +38,10 @@ jobs use a background Function).
 - Headers: **exactly one CSP per response** from non-overlapping `[[headers]]` rules, `connect-src 'self'`
   everywhere incl. `/assets/*` (ADR 0003; the Supabase origin only on `/account/*` and `/agents/*` in the fallback),
   `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`; long cache for hashed assets, no-cache for `sw.js`.
-- Redirect order: `/api/*` and the `/auth/v1/*` → `https://<ref>.supabase.co/auth/v1/:splat` 200 rewrite (only if
-  its test passes; `Cache-Control: no-store`), then `/agents/*` → `/agents.html` 200 (and `/account/*` in the
-  fallback), then `/* /index.html 200`.
+- Redirect order (docs/07, path A): exact `/auth/v1/<endpoint>` proxies (200, force) → `/auth/v1/*` 404 guard →
+  [optional exact `/rest/v1/rpc/delete_my_account`] → **`/rest/*` 404 guard, always on** → `/api/*` 404 →
+  `/agents`, `/agents/*` → `/agents.html` 200 → `/* /index.html 200` last. Proxies only to `<ref>.supabase.co`
+  with the same path; no `/rest/` wildcard or `:splat`. Static check: `knowledge/netlify-engineer/examples/03`.
 - Build command runs tests + boundary check + secret scan + `scripts/build-agents.ts` (writes
   `netlify/functions/_generated/agents.json`, never `dist/`; ADR 0004); a failed build never publishes.
 - Rollback = Netlify instant rollback to the previous production deploy.

@@ -34,8 +34,11 @@ Behaviour that matters:
 - **No `temperature`/`top_p`/`top_k`** (400 on current models).
 - **`stop_reason: 'refusal'`**: always check `stop_reason` before reading content. For Opus 5.5
   and Sonnet 5.5 the reference recommends the server-side fallback (beta
-  `server-side-fallback-2026-07-01`, `fallbacks: 'default'`). Insights already fall back to template
-  sentences, so for Haiku, treat a refusal as "use the template".
+  `server-side-fallback-2026-07-01`, `fallbacks: 'default'`). **Mise does NOT use it (owner decision D20,
+  2026-12-11):** a refusal ends the turn, runs no tools, the console shows that the agent declined, and no
+  other model is tried. A refused insight call goes to the template sentences, not to Sonnet.
+- **Budget accounting (D20):** settled tokens = `input_tokens + cache_creation_input_tokens +
+  0.1 × cache_read_input_tokens + output_tokens`, rounded up (both daily counters).
 
 ## Messages request shape (TypeScript)
 

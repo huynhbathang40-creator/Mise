@@ -24,7 +24,7 @@ limit", "Let subagents spawn their own subagents", "What loads at startup", "Res
   cheaper than a cold restart for a follow-up on the same task.
 - **Model.** Each expert runs on the `model:` in its own file (opus/sonnet). Don't override it.
 
-## Mise procedure (from CLAUDE.md, decisions D0–D11)
+## Mise procedure (from CLAUDE.md, decisions D0–D20)
 1. Read `docs/decisions.md`. Split the goal into tasks with one owner each (`docs/expert-roster.md`).
 2. Build the dependency graph; launch every task whose inputs are ready **in the same turn** (a wave).
 3. Read each Handoff block; route each `Next:` line; add review gates:

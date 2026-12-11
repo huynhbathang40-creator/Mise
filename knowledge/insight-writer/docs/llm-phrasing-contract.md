@@ -5,7 +5,8 @@ Sources (retrieved 2026-12-10): Claude API docs via the bundled API reference
 - Structured outputs: https://platform.claude.com/docs/en/build-with-claude/structured-outputs
 - Models: https://platform.claude.com/docs/en/about-claude/models/overview
 - Prompt caching: https://platform.claude.com/docs/en/build-with-claude/prompt-caching
-Decision D4 (`docs/decisions.md`): Haiku default, Sonnet fallback, templates last; no paid eval;
+Decision D4 (`docs/decisions.md`): Haiku default, Sonnet fallback (errors/overload only; a refusal goes straight to
+the template, D20), templates last; no paid eval;
 the owner reviews Vietnamese.
 
 ## API facts to rely on

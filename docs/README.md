@@ -30,6 +30,7 @@ the linked sources before building anything that depends on a number.
 | 09 | [09-testing-and-accessibility.md](09-testing-and-accessibility.md) | What is the test strategy (unit, golden, E2E on mobile, LLM evals) and the accessibility target (WCAG 2.2 AA)? |
 | — | [decisions.md](decisions.md) | **Owner decisions (override everything else):** /agents + Supabase, commit to main, PAT, Haiku, Starter Kit v1 scope, stack, Free plan |
 | — | [build-plan.md](build-plan.md) | What is being done now (docs, agents, knowledge) and what is built later, who owns each task and in which order? |
+| — | [build-contract.md](build-contract.md) | Phase B: which agent owns which folder, the pinned packages, npm scripts, routes and Functions, so builders work in parallel without editing the same files |
 | — | [expert-roster.md](expert-roster.md) | Which expert agents design, build, test, deploy and run Mise (and its Agent Console), and which skills they share? |
 | — | [agent-brains.md](agent-brains.md) | Which model, first name and personality does each agent have, why that model, and where is its knowledge folder? |
 | 10 | [10-sample-data-world-bank.md](10-sample-data-world-bank.md) | How do we pull free sample datasets from the World Bank Indicators API (no key)? |

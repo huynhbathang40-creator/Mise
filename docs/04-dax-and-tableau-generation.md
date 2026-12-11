@@ -127,7 +127,8 @@ mise-starter-kit-<name>-<date>.zip
 └── mise.recipe.json            # re-import into Mise next month
 ```
 
-Zip in the browser with **fflate** (small, fast, streaming) or JSZip. Never upload.
+Zip in the browser with **fflate** (small, fast, streaming; chosen in docs/07 and [build-contract.md](build-contract.md)), inside the
+engine worker's `buildKit` (ADR 0002). The file list is the `KitManifest` in `src/contracts/kit.ts`. Never upload.
 
 ## 5. Power Query M: the same results as recipe.sql (D13, D14)
 

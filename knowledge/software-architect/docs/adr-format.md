@@ -24,7 +24,7 @@ See also the community index https://adr.github.io/.
 ## Mise conventions (skill `architecture-decisions`)
 - Path `docs/adr/NNNN-kebab-title.md`, four digits; heading `# NNNN: Title`.
 - Mise adds **Alternatives considered**.
-- The owner's `docs/decisions.md` (D0–D11) sits above every ADR. An ADR may refine a decision
+- The owner's `docs/decisions.md` (D0–D20 as of 2026-12-11; read the file for the current list) sits above every ADR. An ADR may refine a decision
   but never contradict it; if it must, the status stays `proposed` and the orchestrator asks the owner.
 - `examples/02-adr-lint.mjs` checks all of this; `examples/fixtures/adr/0001-engine-worker-contract.md`
   is a worked ADR.

@@ -26,14 +26,18 @@ createClient(url, publishableKey, { auth: { flowType: 'pkce' } })  // default in
 ```
 | Flow | Call | Notes |
 |---|---|---|
-| Sign up | `auth.signUp({ email, password, options: { emailRedirectTo } })` | Confirm email on: no session until confirmed. Same "check your email" message for new and existing emails |
+| Sign up | `auth.signUp({ email, password, options: { emailRedirectTo: origin + '/account/confirm' } })` | Confirm email on: no session until confirmed. Same "check your email" message for new and existing emails |
 | Log in | `auth.signInWithPassword({ email, password })` | Branch on `error.code` (`invalid_credentials`, `email_not_confirmed`) |
-| Google | `auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })` | No extra scopes; never store `provider_token` |
-| Callback | `auth.exchangeCodeForSession(code)` (auto with `detectSessionInUrl`) | Same browser only; the SW must never cache the callback |
-| Forgot password | `auth.resetPasswordForEmail(email, { redirectTo })` → `PASSWORD_RECOVERY` → `auth.updateUser({ password })` | Secure password change may need a `nonce` |
+| Google | `auth.signInWithOAuth({ provider: 'google', options: { redirectTo: origin + '/account/callback' } })` | No extra scopes; never store `provider_token` |
+| Callback (`/account/callback?code=`) | `auth.exchangeCodeForSession(code)` (auto with `detectSessionInUrl`) | Same browser only; the SW must never cache the callback |
+| Confirm (`/account/confirm?token_hash=…&type=email`) | on a tap: `auth.verifyOtp({ token_hash, type: 'email' })` | Email templates carry `token_hash`, not `ConfirmationURL` (docs/11 §2.4) |
+| Forgot password | `auth.resetPasswordForEmail(email, { redirectTo: origin + '/account/reset' })` | Same reset wording for every outcome |
+| Reset (`/account/reset?token_hash=…&type=recovery`) | `verifyOtp({ token_hash, type: 'recovery' })` → `PASSWORD_RECOVERY` → `auth.updateUser({ password })` | Secure password change may need a `nonce` |
 | Log out | `auth.signOut({ scope: 'local' })` | Default is `global` (every device). The JWT stays valid until `exp` |
 
-- Redirect allow list: exact URLs (`https://<site>/auth/callback`, `/auth/reset`), localhost only for dev, no wildcards in production.
+- **Account routes (docs/11 §2, Wren's names): `/account/callback`, `/account/confirm`, `/account/reset`**, same in path A and B.
+  Redirect allow list = exactly these three `https://<site>/account/...` URLs, no wildcards; `http://localhost:5173/account/...`
+  only in dev. The service worker never caches or falls back on `/account/*`, `/auth/v1/*` or `/rest/*` (T8).
 
 ## Functions: the check on every `/api/agents/*` request
 1. POST/PUT/DELETE: `Origin` must equal the site URL (`URL` env), else 403.

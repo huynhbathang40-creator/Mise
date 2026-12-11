@@ -15,16 +15,18 @@ eval (D4)**, so the Anthropic, GitHub and World Bank calls are mocked; skipped t
 | Golden files | Vitest snapshots (files, reviewed in the diff) | `tests/golden/<fixture>/**`, test runner `tests/golden/golden.test.ts` |
 | Parity (SQL vs M) | Vitest + DuckDB (Node) + owner's manual M run | `tests/golden/parity/**`, `tests/golden/parity/parity.test.ts` |
 | Property | fast-check inside Vitest | `tests/unit/**/*.prop.test.ts` |
-| Engine integration | Vitest + DuckDB (native `duckdb` in Node for speed; small WASM smoke suite in Chromium) | `tests/unit/engine/*.int.test.ts`, `tests/e2e/wasm-smoke.spec.ts` |
-| Functions | Vitest + MSW (Anthropic, GitHub, World Bank) + local JWKS + mock PostgREST | `netlify/functions/**/__tests__/*.test.ts` and shared mocks in `netlify/functions/_test/` |
+| Engine integration | Vitest + DuckDB (`@duckdb/node-api` in Node for speed, **pinned to the same DuckDB core version as the shipped `@duckdb/duckdb-wasm`**, so goldens do not drift; the WASM smoke suite in Chromium re-runs every parity case and the `sales_messy` goldens) | `tests/unit/engine/*.int.test.ts`, `tests/e2e/wasm-smoke.spec.ts` |
+| Functions | Vitest + MSW (Anthropic, GitHub, World Bank) + local JWKS + mock PostgREST | `tests/functions/**/*.test.ts` and shared mocks in `tests/functions/_kit/` |
 | SQL (accounts) | Vitest + PGlite on the profiles migration | `tests/sql/*.test.ts` (against `supabase/migrations/0001_profiles.sql`) |
 | E2E + axe | Playwright | `tests/e2e/**/*.spec.ts`, config `playwright.config.ts`, fixtures `tests/e2e/_fixtures.ts` |
 | Build and header checks | Node scripts run by `build:ci`, plus their own tests | `scripts/scan-secrets.mjs`, `scripts/assert-clean-env.mjs`, `scripts/check-headers.sh`, tests in `tests/build/*.test.ts` |
 | Manual | Checklists, results in `docs/verification/<date>.md` | Section 12 |
 
-Shared fixtures live in `tests/fixtures/` (section 2). Commands: `npm run test` (Vitest, all of the above except E2E),
-`npm run test:e2e` (Playwright, `--trace off` unless debugging a failure), `npm run build:ci` (lint, typecheck,
-tests, boundary check, build, `dist/` scan; docs/07).
+Shared fixtures live in `tests/fixtures/` (section 2). Commands (names fixed in [build-contract.md](build-contract.md)): `npm run test` (Vitest, all of the above except E2E),
+`npm run test:golden` (golden and parity only), `npm run e2e` (Playwright, `--trace off` unless debugging a failure),
+`npm run check:boundaries`, `npm run check:secrets`, `npm run build:ci` (lint, typecheck, tests, boundary check, build,
+`dist/` scan; docs/07). Function tests live in `tests/functions/`, never under `netlify/functions/`, so no test file
+can be deployed as a Function.
 
 Every emitter change ships with golden updates reviewed in the diff. Every UI flow ships with a mobile E2E and an
 axe check. Update goldens only with `vitest -u` plus a human reading of the diff (a golden nobody read once hides
@@ -47,8 +49,8 @@ bugs: the knowledge example found an unescaped `[Total Revenue [VND]]` that way)
 
 ## 3. Canary test: only schema and aggregates leave the browser (R8, D0, D19)
 
-Files: `tests/e2e/canary.spec.ts` (browser), `netlify/functions/insights/__tests__/payload.test.ts` (Function),
-`tests/unit/app/api/insights-payload.test.ts` (builder), `tests/unit/app/api/auth-wrapper.test.ts`.
+Files: `tests/e2e/canary.spec.ts` (browser), `tests/functions/insights/payload.test.ts` (Function),
+`tests/unit/insights/payload.test.ts` (builder in `src/insights/payload/`, ADR 0001), `tests/unit/app/api/auth-wrapper.test.ts`.
 
 **Markers.** `tests/fixtures/canary.csv` uses unique strings that cannot occur by chance: `CANARY_CELL_<rand>` in
 text cells (several columns), `CANARY_PII_<rand>` in the cells of columns named `email` / `họ tên` (PII relabelled
@@ -91,7 +93,7 @@ Files: `scripts/scan-secrets.mjs`, `scripts/assert-clean-env.mjs`, tests in `tes
 | B7 | Only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` exist as `VITE_*` names; no `VITE_*` matching `KEY|SECRET|TOKEN` except the publishable key | Fails otherwise |
 | B8 | `agents.html` and the gate chunk contain no console strings and no `modulepreload` of the console chunk (CN69) | Pass |
 | B9 | Every `*.wasm` in `dist/` is in the service worker precache list (Workbox skips big files with only a warning) | Pass |
-| B10 | **One CSP per route:** `scripts/check-headers.sh <preview-url>` on `/`, `/agents`, `/agents/x`, `/account/callback`, `/assets/<worker>.js`, an unknown path | Exactly one `Content-Security-Policy` header each; `connect-src 'self'`; no `unsafe-inline`/`unsafe-eval` in `script-src` |
+| B10 | **One CSP per route:** `scripts/check-headers.sh <preview-url>` on `/`, `/agents`, `/agents/x`, `/account/callback`, `/assets/<worker>.js`, an unknown path | Exactly one `Content-Security-Policy` header each; `connect-src 'self'` (under ADR 0003 path B, `/account/*` and `/agents/*` add only the Supabase origin; every other route stays exactly `'self'`); no `unsafe-inline`/`unsafe-eval` in `script-src` |
 | B11 | `npm audit --omit=dev` and a lockfile check (`npm ci` succeeds, no lockfile drift) | No high or critical advisories |
 
 B1, B2 and B5 run in the unit step (fast); B6, B10 in CI after the build; the Netlify production build runs B1-B7
@@ -123,7 +125,8 @@ Files: `tests/golden/parity/<case>/{input.csv,recipe.json,recipe.sql,recipe.pq,e
 `tests/unit/gen/{sql,m}/*.test.ts`.
 
 Each case runs one input through the SQL emitter in DuckDB (CI: output equals `expected.csv`, SQL text equals
-`recipe.sql`) and compares the M text to `recipe.pq` (CI). The owner runs the M text in Power Query once per release
+`recipe.sql`), compares the M text to `recipe.pq` (CI), and runs the JavaScript mirror of the M helpers on the input
+(CI: output equals `expected.csv`; docs/04 §5.6 check 3). The owner runs the M text in Power Query once per release
 (section 12) and compares to `expected.csv` cell for cell.
 
 | Case folder | What it pins |
@@ -138,6 +141,7 @@ Each case runs one input through the SQL emitter in DuckDB (CI: output equals `e
 | `trim_set` | Padding with tab, NBSP, U+2028, U+3000; inner spaces untouched; the 25 `White_Space` code points exported as `TRIM_CHARS` render identically in `mise_trim` and `MiseTrim` |
 | `dedupe_stable` | Exact dedupe keeps the first row by `_mise_row` |
 | `outlier_caps` | IQR fences from `quantile_cont(::DOUBLE)` equal M's `PercentileMode.ExcelInc` on the same column |
+| docs/04 §5.6 "new" cases | `date_year_guard`, `date_padding`, `num_space_groups`, `int_empty_column`, `nullify_padded`, `upper_sharp_s`, `dedupe_key_first`, `fill_cap_double`, `fence_boundary`, `big_numbers`, `typed_xlsx`: adopted here; docs/04 §5.6 says what each pins and which checks cover it |
 
 Plus: escaping unit tests per target (SQL `"` doubled; M `#"..."` with `"` doubled; DAX `'` doubled in `'T'`, `]` to
 `]]` in `[C]`; Tableau `]]`) with spaces, quotes, brackets, `#`, newlines, emoji and Vietnamese diacritics, and
@@ -147,8 +151,8 @@ Emitters are pure: a test calls each twice and asserts byte-identical output, an
 stubbed to throw.
 
 Other emitter goldens per fixture in `tests/golden/<fixture>/`: `profile.json`, `score.json`, `recipe.sql`,
-`recipe.pq`, `measures.dax`, `calculated_fields.md`, `star_schema.md`, kit `README.md` (expected KPI values from
-DuckDB). TMDL and `.tds` are roadmap (D6), so no goldens yet. Lints per target: balanced delimiters, function
+`recipe.pq`, `measures.dax`, `calculated_fields.md`, `star_schema.md`, kit `README.txt` (expected KPI values from
+DuckDB; docs/04 §4). TMDL and `.tds` are roadmap (D6), so no goldens yet. Lints per target: balanced delimiters, function
 allow-list, every reference resolves.
 
 ## 7. Auth negative tests (D17, D19; docs/11 §7 N1-N36, docs/08 §5.2-5.3)
@@ -159,11 +163,11 @@ check: plant the mistake, confirm a test fails):
 | Cases | Layer | Test file |
 |---|---|---|
 | **N1-N9, N33 (self-promotion and RLS)**: `signUp` with `role` / `Role` / `user_role` / `is_admin` in metadata, Google sign-up with `role`, `updateUser({data:{role}})`, `PATCH`/`POST`/`DELETE` on `profiles`, other user's row = 0 rows, `anon` select refused, a later migration granting UPDATE caught by the guard trigger, trigger functions not callable, every `public` table has RLS | PGlite on `0001_profiles.sql` + the Supabase stub | `tests/sql/profiles-self-promotion.test.ts`, `tests/sql/profiles-rls.test.ts`, `tests/sql/rls-coverage.test.ts` |
-| **N10-N21, N35 (token and role checks in Functions)**: no/empty/cookie token, expired, wrong `iss`, wrong `aud`/`role`/anonymous, `alg: none`, HS256, same-`kid` forgery, tampered payload, metadata role ignored, second account promoted, owner demoted (403 at once), wrong `Origin`, REST outage 503, unset or non-UUID `AGENTS_OWNER_USER_ID` = 503, one accepted case (200) | Vitest with a local JWKS and mock PostgREST | `netlify/functions/_lib/__tests__/auth.test.ts` |
-| N16 (replay after sign-out) | Fn + Dev | `netlify/functions/_lib/__tests__/auth-getuser.test.ts`; Dev run recorded in `docs/verification/` |
+| **N10-N21, N35 (token and role checks in Functions)**: no/empty/cookie token, expired, wrong `iss`, wrong `aud`/`role`/anonymous, `alg: none`, HS256, same-`kid` forgery, tampered payload, metadata role ignored, second account promoted, owner demoted (403 at once), wrong `Origin`, REST outage 503, unset or non-UUID `AGENTS_OWNER_USER_ID` = 503, one accepted case (200) | Vitest with a local JWKS and mock PostgREST | `tests/functions/_lib/auth.test.ts` |
+| N16 (replay after sign-out) | Fn + Dev | `tests/functions/_lib/auth-getuser.test.ts`; Dev run recorded in `docs/verification/` |
 | N30, N31 (PKCE option, no `options.data`) | unit + lint | `tests/unit/app/api/auth-wrapper.test.ts`, ESLint rule test |
 | N32 (secret patterns in `dist/`) | CI scan | `tests/build/scan-secrets.test.ts` (section 4) |
-| N36 (`/api/insights`, `/api/worldbank` anonymous, header ignored, never logged) | Fn | `netlify/functions/insights/__tests__/anonymous.test.ts`, `netlify/functions/worldbank/__tests__/anonymous.test.ts` |
+| N36 (`/api/insights`, `/api/worldbank` anonymous, header ignored, never logged) | Fn | `tests/functions/insights/anonymous.test.ts`, `tests/functions/worldbank/anonymous.test.ts` |
 | N22-N29, N34 (pre-takeover, enumeration, redirect allow list, link reuse, delete account, typed-code brute force) | **Dev** Supabase project, owner creates it | `tests/dev/auth-dev.spec.ts` (Playwright, skipped unless `MISE_DEV_SUPABASE=1`; CI prints "SKIPPED: needs dev project") and the record in `docs/verification/<date>.md` |
 
 Self-promotion is a release gate: N1-N9 and N17 must pass, and the mutation checks must fail when the guard trigger
@@ -191,19 +195,19 @@ Orchestrator. The rewrite tests re-run after any Netlify or Supabase change.
 ## 9. Console negatives CN1-CN71 (docs/08 AC1.10)
 
 The case table is **docs/08 AC1.10**; it is not copied here. Each file below uses the shared test kit in
-`netlify/functions/_test/` (local JWKS, mock PostgREST with call counters, MSW for Anthropic and GitHub, in-memory
+`tests/functions/_kit/` (local JWKS, mock PostgREST with call counters, MSW for Anthropic and GitHub, in-memory
 Blobs with ETag, fake clock).
 
 | CN ids | Topic | Test file |
 |---|---|---|
-| CN1-CN13 | Origin, content type, token source, JWKS outage, owner pin, role row, no role cache, `getUser` scope, fresh login, error hygiene | `netlify/functions/_lib/__tests__/auth.cn.test.ts` |
+| CN1-CN13 | Origin, content type, token source, JWKS outage, owner pin, role row, no role cache, `getUser` scope, fresh login, error hygiene | `tests/functions/_lib/auth.cn.test.ts` |
 | CN14, CN69 | No secret key in source, console bundle boundaries | `tests/build/scan-secrets.test.ts`, `tests/build/agents-bundle.test.ts` |
-| CN15-CN21 | Anthropic key choice, strict schemas, size caps, data refusal, no client history, agent name, output allow lists | `netlify/functions/agents-chat/__tests__/input.cn.test.ts` |
-| CN22-CN29 | Session guards, request shape, stop reasons, four tools only, tool input, chat limits, disconnect | `netlify/functions/agents-chat/__tests__/chat.cn.test.ts` |
-| CN30-CN41 | Read allow list, search safety, deny list, normalisation, caps, modes, idempotent store, title rules, screening strict/review zones, key-like strings | `netlify/functions/_lib/__tests__/paths.cn.test.ts`, `.../screen.cn.test.ts`, `netlify/functions/agents-proposals/__tests__/store.cn.test.ts` |
-| CN42-CN53 | Approve: method, status, base agreement, stale, double click, fast-forward only, unknown PATCH result, re-validation, commit shape, GitHub errors, record | `netlify/functions/agents-approve/__tests__/approve.cn.test.ts` |
-| CN54-CN56 | One job, job caps, checkpoint and retry | `netlify/functions/job-background/__tests__/job.cn.test.ts` |
-| CN57-CN62 | Daily budget, races, settle (cached reads at 10 %, D20), day roll, monthly cap, usage log | `netlify/functions/_lib/__tests__/budget.cn.test.ts` |
+| CN15-CN21 | Anthropic key choice, strict schemas, size caps, data refusal, no client history, agent name, output allow lists | `tests/functions/agents-chat/input.cn.test.ts` |
+| CN22-CN29 | Session guards, request shape, stop reasons, four tools only, tool input, chat limits, disconnect | `tests/functions/agents-chat/chat.cn.test.ts` |
+| CN30-CN41 | Read allow list, search safety, deny list, normalisation, caps, modes, idempotent store, title rules, screening strict/review zones, key-like strings | `tests/functions/_lib/paths.cn.test.ts`, `.../screen.cn.test.ts`, `tests/functions/agents-proposals/store.cn.test.ts` |
+| CN42-CN53 | Approve: method, status, base agreement, stale, double click, fast-forward only, unknown PATCH result, re-validation, commit shape, GitHub errors, record | `tests/functions/agents-approve/approve.cn.test.ts` |
+| CN54-CN56 | One job, job caps, checkpoint and retry | `tests/functions/job-background/job.cn.test.ts` |
+| CN57-CN62 | Daily budget, races, settle (cached reads at 10 %, D20), day roll, monthly cap, usage log | `tests/functions/_lib/budget.cn.test.ts` |
 | CN63-CN68, CN70 | Gate, skeleton, states, mid-session, no client storage, text rendering, no data input | `tests/e2e/agents-console.spec.ts` (mock `/api/agents/*`) |
 | CN71 | axe on every gate state and console screen, EN/VI, iPhone 14 / Pixel 7 | `tests/e2e/a11y/agents.a11y.spec.ts` |
 
@@ -235,7 +239,7 @@ error, "View as table"). A second helper asserts primary touch targets are at le
 | `tests/e2e/sample-worldbank.spec.ts` | World Bank sample via mocked `/api/worldbank`, then offline from the cache | Only `/api/worldbank` URLs in `caches` |
 | `tests/e2e/pwa-offline.spec.ts` | Manifest fields and icons (192, 512, maskable), `start_url: "/"`, service worker registers, offline reload, offline processing of a local file, iOS install hint, update toast | No `/auth` entries in caches; wasm precached |
 | `tests/e2e/accounts.spec.ts` | Sign up, log in, log out, forgot password, Continue with Google (button only, redirect mocked); **every core flow still works signed out** | |
-| `tests/e2e/a11y/<route>.a11y.spec.ts` | One per route: `/`, `/clean`, `/dashboard`, `/kit`, `/learn`, `/account/*`, `/agents` (gate states) | Light and dark, EN and VI, 320 px, 200 % zoom |
+| `tests/e2e/a11y/<route>.a11y.spec.ts` | One per route: `/`, `/clean`, `/dashboard`, `/kit`, `/learn`, `/how-it-works`, `/resources`, `/account/*`, `/agents` (gate states) | Light and dark, EN and VI, 320 px, 200 % zoom |
 | `tests/e2e/i18n.spec.ts` | `lang` switches, VI strings at 320 px do not clip, `Intl` formats for `vi-VN` | |
 | `tests/e2e/perf.spec.ts` | Budgets: first load at most 3 s on mid-range phone profile over 4G with CPU throttle (cached DuckDB excluded); 10 MB CSV profile at most 5 s; INP at most 200 ms | Numbers recorded in `docs/verification/`; failing budget is a report, not a silent skip |
 | `tests/e2e/limits.spec.ts` | Soft limits (50 MB CSV / 10 MB XLSX on mobile) shown before upload and in the error; "profile first N rows" | Large files generated at test time |
@@ -270,8 +274,9 @@ together. After a real Approve (post-launch), the Netlify build result shown in 
 2. The date-order step appears for `Order Date`; choose day-first; the score shows as provisional until confirmed.
 3. Auto-Clean: 14 rows, score **98.3**, "Ready to cook"; before/after diff lists the changes in text.
 4. Dashboard renders KPI and charts; "View as table" shows the same numbers as the SQL in Show your work.
-5. Download the kit; unzip; compare `recipe.sql`, `recipe.pq`, `measures.dax`, `calculated_fields.md`,
-   `star_schema.md` and README KPIs to `tests/golden/sales_messy/`; the cleaned CSV row count is 14.
+5. Download the kit; unzip; compare `powerbi/recipe.pq`, `powerbi/measures.dax`, `tableau/calculated_fields.md`,
+   `schema/star_schema.md`, `mise.recipe.json` and the `README.txt` KPIs to `tests/golden/sales_messy/` (the kit layout
+   of docs/04 §4 has no `recipe.sql`; that golden is checked through Show your work); the cleaned CSV row count is 14.
 6. Export the recipe, reload, import and replay on `sales_messy.csv`: same result; on `next_month_*.csv`: schema
    check reports the renamed and extra column.
 7. axe at every step; canary spy (section 3) runs alongside with AI off and on.

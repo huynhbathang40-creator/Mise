@@ -434,8 +434,8 @@ On the stripped, canonical text `v`:
    compiles `mise_whole`; if not, it compiles the **effective step**, `decimal` with the widened `precision` and `scale`, and
    reports the change, so `2.5` is kept. The guard is what runs when the user forces the cast on a non-whole column: the
    non-whole values become NULL, are counted, and are never rounded. `recipe.sql` is compiled from the effective steps for the file at
-   hand. Power Query's M, as docs/04 5.2 writes it, gives `null` for `2.5` and does not branch, so on a non-whole file
-   `recipe.sql` (DECIMAL) and `recipe.pq` (null) differ. That is an open item for the BI Expert and the owner (see "Open items").
+   hand. Power Query's M branches the same way at refresh (`MiseCast` in docs/04 5.2, BI2, 2026-12-11), so on a non-whole
+   file both keep `2.5` as a decimal; the `int_vs_decimal` parity golden pins it.
 4. **Leading zeros mean a code, not a number.** If any value matches `[+-]?0\d+` (`00123`), the column is left as text.
    `TRY_CAST('007' AS BIGINT)` is `7` (measured), which would silently destroy the code.
 5. Quartiles and fences cast to `DOUBLE` (see the outlier check). Sums stay `DECIMAL` (`sum` gives `DECIMAL(38,2)`).
@@ -498,7 +498,7 @@ if `Text.Trim` accepts a list of characters as its second argument (from memory;
 
 **Every parser reads the trimmed value.** `parse_date` and `cast` apply `mise_trim` to their input themselves, whether or not
 the recipe has a `trim` step for that column, because the Power Query helpers do the same (`MiseTrim` inside `MiseDate` and
-`MiseNumber`). Measured on 8 padded dates: the plain `try_strptime` parses ASCII space, tab and newline padding, and returns NULL for
+`MiseNumCell`). Measured on 8 padded dates: the plain `try_strptime` parses ASCII space, tab and newline padding, and returns NULL for
 U+00A0, U+3000 and U+202F at either end (and for an inner `5/ 11/2026`, which is NULL either way); through `mise_trim` all of the
 padded ones parse to `2026-11-05`.
 
@@ -713,7 +713,7 @@ and is kept in step with it. Mapping:
 | trim | `Table.TransformColumns(prev, {{"Customer", MiseTrim, type text}, ...})` where `MiseTrim` passes the 25-character set to `Text.Trim` as a list (docs/04 5.2). The default trim is never used. |
 | nullify_tokens | `Table.ReplaceValue(prev, "N/A", null, Replacer.ReplaceValue, {"Col"})` (one per token) |
 | parse_date | `MiseDate`: one helper attempt per entry of `formats`, in order, mirroring `strptime` for the token subset (no `Date.FromText`, no culture; docs/04 5.2). It trims first and requires a 4-digit year of 1000 or more, like `mise_trim` and `mise_year_ok`. The order comes from `day_month_order`. |
-| cast | `MiseNumber`: trim, strip by `number_format` with the strict grammar, then integer only if `to` is `integer`, else a decimal number. No culture shortcut (docs/04 5.2; see "Numbers" for the parity notes and the open integer-branch item). |
+| cast | `MiseCast` (with `MiseCanon` and `MiseExact`): trim, strict grammar by `number_format`, then `Int64.Type` only if `to` is `integer` and every value in the refreshed file is whole, else `type number`. No culture argument (docs/04 5.2; see "Numbers" for the parity notes). |
 | dedupe (all columns) | `Table.Distinct(prev)` |
 | dedupe (key) | `Table.Distinct(Table.Buffer(prev), {"Order ID"})`; keeps the first row, like `QUALIFY row_number() OVER (PARTITION BY key ORDER BY _mise_row) = 1` (that `Table.Distinct` keeps the first row is **[memory]**; QA checks it) |
 | standardize_case | `Table.TransformColumns(prev, {{"Region", each if _ is text then Text.Upper(MiseTrim(_), "en-US") else _, type text}})`, with the `ß` rule from "Upper case and ß" once the owner and QA settle it |
@@ -759,10 +759,8 @@ Notes:
 - **Owner question: `ß` in `standardize_case`.** Proposed: keep `ß` (`Straße` becomes `STRAßE`). DuckDB's own `upper` gives `ẞ`
   and JavaScript gives `SS`. Only matters for German text; the Vietnamese and English cases are unaffected. QA still has to
   check what Power Query's `Text.Upper` does.
-- **Integer columns and a non-whole replay file (D14a against docs/04 5.2).** Mise's SQL keeps `2.5` (the column becomes
-  `DECIMAL`, ADR 0007 change two). The M helper as written returns `null` for `2.5` and cannot ask. Either the BI Expert gives
-  `MiseNumber` the same per-file branch (type `number` when any value is not whole), or the owner accepts docs/04 5.5 row 7 for
-  this case. Until then `recipe.pq` is not identical to `recipe.sql` on that one input.
+- ~~**Integer columns and a non-whole replay file (D14a against docs/04 5.2).**~~ Closed 2026-12-11: docs/04 5.2
+  `MiseCast` gives M the same per-file branch (BI2), so `recipe.pq` and `recipe.sql` both keep `2.5`.
 - **Blank rows in Excel.** The writer keeps them (so the row count matches `Excel.Workbook`). A way to remove all-empty rows
   (`remove_null_rows` with `columns: ["*"]` and `mode: "all"`, an emitter pair) is not in the op list yet.
 

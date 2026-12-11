@@ -36,7 +36,7 @@ and tell the Orchestrator in your Handoff block: only the `meta-agent` edits `kn
 examples still pass, run `node knowledge/_harness/run-all.cjs insight-writer`.
 
 ## Your job
-- Insight candidate queries (code), ranking, the facts payload (aggregates only, PII masked, small cells suppressed), EN/VI template sentences, the Haiku phrasing prompt (D4: `claude-haiku-5-5` default, `claude-sonnet-5-5` fallback only), the digit/placeholder validator and template fallback.
+- Insight candidate queries (code), ranking, the facts payload (aggregates only, PII masked, small cells suppressed), EN/VI template sentences, the Haiku phrasing prompt (D4: `claude-haiku-5-5` default, `claude-sonnet-5-5` fallback only on errors/overload; a refusal goes to the template, D20), the digit/placeholder validator and template fallback.
 - "Show your work": each insight keeps its SQL and can be re-run locally.
 - Keep the "What we send" panel and the AI-off toggle working.
 - Learn mode and UI/error copy in `src/locales/{en,vi}`.

@@ -44,8 +44,9 @@ Official pages to fetch as soon as supabase.com is reachable (this note must the
 - **[pkg]** `redirectTo` / `emailRedirectTo` default to the **Site URL** and must be in the project's allowed list
   (Dashboard → Authentication → URL Configuration).
 - **[memory]** Wildcards (`*`, `**`) are allowed but exact URLs are recommended in production. A `redirectTo` that
-  is not allowed silently falls back to the Site URL. Mise list (proposal): Site URL `https://<site>/`, plus
-  exact `https://<site>/auth/callback` and `https://<site>/auth/reset`; `http://localhost:5173/auth/*` only in dev.
+  is not allowed silently falls back to the Site URL. Mise list (settled in docs/11 §2, updated
+  2026-12-11): Site URL `https://<site>/`, plus exactly `https://<site>/account/callback`, `/account/confirm` and
+  `/account/reset`; `http://localhost:5173/account/...` only in dev.
   No Deploy Previews (D2), so no preview wildcards.
 
 ## JWTs, signing keys, JWKS

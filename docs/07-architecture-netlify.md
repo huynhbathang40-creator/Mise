@@ -601,7 +601,7 @@ exit $FAIL
 Pass conditions: every page route (path A: including the three `/account/*` routes with their query strings; path B: they are in the ACCOUNT list with the Supabase origin) and one real `/assets/*.js` has exactly one CSP header with the expected `connect-src`, plus `font-src 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `upgrade-insecure-requests`, HSTS and `nosniff`; `/api/*` never returns `text/html` and **no `/auth/v1/*` reply is `text/html`, whatever the path or method (T9)** (expect 401/403/400/405/404 JSON or Supabase JSON, never the app shell); `/api/nope` is 404; `/auth/v1/*` is never publicly cacheable and never has `Age` above 0 (the script records `Cache-Control`, validators, `Set-Cookie` and `Age` for T6; the two-token test is not scriptable without tokens); the three account routes are `no-store`; **every `/rest/*` path is 404 in every run, with or without `RPC=1`** (the guard is always on; `RPC=1` adds the exactness check on `/rest/v1/rpc/delete_my_account/x`), and without `RPC=1` the exact path never answers 204 (`curl -X POST`, no token, so nothing can be deleted). A duplicated HSTS (Netlify's own plus ours) is not caught by the `-ge 1` test; read the output once by eye on the first deploy **[U]**. Add the script to the post-deploy smoke test; add a unit check that greps the repo for `http-equiv="Content-Security-Policy"`.
 The same check **before** deploy: a static test reads `netlify.toml` and fails if any path matches more than one `[[headers]]` rule that sets `Content-Security-Policy`, or none (extend example 03's checker; meta-agent owns `knowledge/`). Static rules for the same test [VS2]: **a `[[redirects]]` whose `from` contains `/rest/` may have a `*` only if its `status` is 404 and its `to` is local (the always-on guard), and never `:splat`**; **the `/rest/*` 404 guard must exist in every `netlify.toml`, with or without the delete rule**; every redirect whose `to` starts with `https://` must have `to` host `<PROJECT-REF>.supabase.co` and a path equal to `from` (only the fallback wide rule `/auth/v1/*` may use `:splat`, and only for `/auth/v1/`); and **each `/auth/v1/<endpoint>` proxy rule must be exact (no `*`)** unless the fallback is chosen on purpose. That makes a wider `/rest/v1/*` rewrite impossible to merge by accident.
 
-## Repo layout (proposed)
+## Repo layout (proposed; the binding Phase B layout is [build-contract.md](build-contract.md))
 
 ```
 /                      Vite app
@@ -613,7 +613,7 @@ The same check **before** deploy: a static test reads `netlify.toml` and fails i
 │  │  └─ api/          the only fetch() code; auth.ts = the only Supabase client wrapper (never sends options.data;
 │  │                   base URL = location.origin under path A). On the console deny list [VS1]
 │  ├─ agents/          Agent Console UI, imported only by agents.html (ADR 0001/0003)
-│  ├─ engine/          worker: duckdb, sheetjs, profiler, score, recipe (ops → SQL / M), starschema
+│  ├─ engine/          worker: duckdb, sheetjs, profiler, score, recipe runner, starschema (runs SQL from gen/; ADR 0001)
 │  ├─ gen/             pure emitters (sql, m, dax, tableau, kit)
 │  ├─ insights/        payload builder, validator, templates (en, vi)
 │  ├─ charts/ · ui/ · locales/ (names follow ADR 0001)

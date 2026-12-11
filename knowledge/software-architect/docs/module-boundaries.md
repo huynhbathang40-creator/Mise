@@ -1,6 +1,6 @@
 # Mise module boundaries (the rules examples/01 enforces)
 
-Sources: **docs/adr/0001-module-boundaries-and-contracts.md** (the table below, status proposed, 2026-12-11),
+Sources: **docs/adr/0001-module-boundaries-and-contracts.md** (the table below, status **accepted**, 2026-12-11),
 ADR 0003 (`src/agents/` is its own HTML entry), ADR 0005 (the privacy-critical folders are on the Agent Console
 deny list), docs/decisions.md D0 (browser-only processing), D17 (optional accounts, Supabase client in the
 browser). Imports are read with the TypeScript `preProcessFile` API

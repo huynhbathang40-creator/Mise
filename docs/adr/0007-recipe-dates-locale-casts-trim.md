@@ -21,7 +21,8 @@ has shipped yet, so `mise_recipe: 1` can still be defined to include these field
 ux-designer-applehig proposed field names for the date step (docs/ux/01-date-order-confirmation.md).
 data-profiling-engineer specified and measured detection, the trim set, the number grammar and the SQL compile
 rules in docs/02, including the seven Power Query parity proposals of docs/04 §5.4 (all adopted). This ADR was
-updated on 2026-12-11 to match that final docs/02 text.
+updated on 2026-12-11 to match that final docs/02 text, and again after the gate review to record that docs/04 §5.2
+now carries the per-file integer branch in M (a clarification; the decision is unchanged).
 
 ## Decision
 We will make every step self-contained: an emitter reads only the step (and the trim set of the recipe
@@ -72,10 +73,8 @@ report it". The engine measures the file before it compiles (docs/02 replay rule
 effective step, so `recipe.sql` shows what actually ran. The SQL integer cast is always the guarded
 `mise_whole` (`TRY_CAST` of a value proven whole), so a forced cast turns `2.5` into a counted NULL and never
 rounds it; more than 18 digits gives `DECIMAL(p,0)`, more than 38 keeps text, and a leading zero keeps text.
-The M emitter must implement the same per-file branch, so next month's `2.5` is kept as `2.5` on both sides.
-docs/04 §5.2 does not branch yet (its helper returns `null` for `2.5`); until bi-expert adds the branch, or the
-owner accepts that difference, `recipe.pq` and `recipe.sql` differ on that one input and the parity golden for it
-stays red. `fill` and `cap_outliers` always produce a decimal (`DOUBLE`) column, because a median or a fence can
+The M emitter must implement the same per-file branch, so next month's `2.5` is kept as `2.5` on both sides;
+docs/04 §5.2 does so with `MiseCast` (BI2), and the `int_vs_decimal` parity golden pins it. `fill` and `cap_outliers` always produce a decimal (`DOUBLE`) column, because a median or a fence can
 carry more decimals than the input; the step card says so, and medians and quartiles are taken on `c::DOUBLE`.
 
 We will define trim as removing a fixed character set from the start and the end of a value only,
@@ -110,8 +109,8 @@ Two-digit years, times, Vietnamese month names and case-insensitive missing toke
 stay open in docs/02.
 
 Follow-ups: data-profiling-engineer implements the schema, the compile rules and the goldens (Phase B;
-docs/02 already carries the final recipe shape); bi-expert aligns docs/04 with docs/02's final SQL, including
-the per-file integer branch in `MiseNumber`, and verifies `Text.Trim` with a character list (BI2);
+docs/02 already carries the final recipe shape); bi-expert aligned docs/04 with docs/02's final SQL, including
+the per-file integer branch (`MiseCast`, done in BI2), and still verifies `Text.Trim` with a character list (BI1);
 ux-designer-applehig still has to rename `day_order`/`confirmed_by` in docs/ux/01 to
 `day_month_order.value`/`.source` and drop `confirmed_at`; qa-engineer adds the parity goldens to the test plan
 (QA1).
