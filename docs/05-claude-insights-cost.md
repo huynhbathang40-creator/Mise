@@ -70,9 +70,9 @@ Request settings for phrasing:
   `low`. Measure both in the eval.
 - `max_tokens` about 2,000 (8 insights × 2 languages ≈ 600–1,000 tokens).
 - Non-streaming is fine (it finishes in a few seconds, well under the 60 s sync Function limit).
-- **Refusals**: check `stop_reason === "refusal"` before reading content. Haiku 5.5 has no
-  server-side fallback, so on refusal retry once with `claude-sonnet-5-5` (which supports
-  `fallbacks: "default"`) or use templates.
+- **Refusals** (D20): check `stop_reason === "refusal"` before reading content. On a refusal, **stop and
+  use the template sentences; never retry on another model** and never send `fallbacks`. (The Sonnet
+  fallback stays for errors and overload only, not for refusals.)
 - No assistant prefill (removed on current models). Use structured outputs instead.
 
 ## Prompt caching

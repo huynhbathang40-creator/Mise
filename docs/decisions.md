@@ -26,6 +26,7 @@ work around them.
 | D17 | 2026-12-11 | **Optional end-user accounts with Supabase Auth.** Sign up, log in, log out and forgot password with **email and password**, plus **Continue with Google** (`signInWithOAuth`, provider `google`). **Upload, clean, dashboard, insights and Starter Kit need no account.** A **`public.profiles` table** linked to `auth.users` has a **`role` column (default `user`)** with **row level security**: people read only their own row and **can never change their role**; the role is changed only by the owner through SQL or the Supabase dashboard, so a new sign-up can never become `super_admin`. **Only `super_admin` can open `/agents`, chat with agents or Approve.** Every Netlify Function that serves the Agent Console checks the **Supabase access token and the role on every request**. The app and Functions use **only the Supabase project URL and the publishable key, never the secret (service-role) key.** A new **`supabase-auth-engineer`** agent owns this area. Replaces "End users need no account" (D11) and amends D0 and D1. |
 | D18 | 2026-12-11 | **Interview follow-ups:** the suggested next steps from all five interviews are part of the plan ([build-plan.md](build-plan.md)). Documentation, decisions, agents, skills and knowledge are done first; **no app code is built yet.** |
 | D19 | 2026-12-11 | **Owner confirmed two readings of D17.** (1) **Only the Agent Console Functions (`/api/agents/*`) require a Supabase login and the `super_admin` role.** `/api/insights` and `/api/worldbank` **stay anonymous**, protected by per-IP rate limits and the daily token budgets in Netlify Blobs (D15). (2) **Supabase stores account data only:** `auth.users` and the `public.profiles` role table. **Never user files, datasets, recipes or insights.** |
+| D20 | 2026-12-11 | **Owner answers for the Agent Console (AC-Q1, AC-Q2).** (1) **Cached reads count at 10 % against the daily token budgets:** settled usage = `input_tokens + cache_creation_input_tokens + 0.1 × cache_read_input_tokens + output_tokens` (rounded up), for both the insights and the console counters. (2) **If a model refuses, stop and show the refusal; never retry on another model.** No `fallbacks` / server-side fallback beta; `stop_reason: "refusal"` ends the turn, runs no tools and the UI shows that the agent declined. Applies to insights too: a refused insight call falls back to the template sentences, not to Sonnet (the Sonnet fallback stays for errors and overload). Replaces the refusal-fallback wording in docs/05 and docs/08 §2 and AC1. |
 
 ## Consequences for the build
 
@@ -58,6 +59,9 @@ work around them.
   `ANTHROPIC_AGENT_KEY` (Agent Console), so one can be revoked alone. **`ANTHROPIC_API_KEY` and
   `ANTHROPIC_AUTH_TOKEN` are never set**, so a client built without an explicit key fails instead of
   charging the wrong path. *(Settled by security-privacy-expert, docs/08 §5.10–5.11.)*
+- **Supabase SQL (step 11):** `supabase/migrations/0001_profiles.sql` (profiles + RLS, run once before any
+  sign-up) and `supabase/manual/promote_super_admin.sql` (run once by the owner after the first sign-in). Both
+  are run by the owner in the SQL Editor, never by an agent or the Agent Console.
 - **Approve flow:** re-validate the proposal → atomic commit to `main` (Git Data API: blobs → tree →
   commit → `PATCH refs/heads/main`, `force: false`; on a fast-forward failure mark the proposal
   "stale") → Netlify builds production from the push. **Rollback** = Netlify instant rollback to

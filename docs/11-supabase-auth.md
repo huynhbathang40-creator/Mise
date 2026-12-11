@@ -59,6 +59,9 @@ Plus, in the Functions: the role is read from this table (the caller's own row u
 
 ### 1.2 Proposed `supabase/migrations/0001_profiles.sql`
 
+> **File:** [`supabase/migrations/0001_profiles.sql`](../supabase/migrations/0001_profiles.sql) (step 11, wrapped in
+> `begin; … commit;`). Run it once in the Supabase SQL Editor before anyone signs up.
+
 This is `knowledge/supabase-auth-engineer/examples/sql/001_profiles.sql` (proven by examples 01 and 02 on
 2026-12-11 [run]) with comments trimmed. It differs from the 08 §5.2 sketch in two ways: the guard raises with
 `errcode = '42501'` (so a client sees a normal "permission denied"), and the guard keeps `updated_at` current.
@@ -138,6 +141,9 @@ Review notes:
 - `public` must hold **no other table without RLS**: the publishable key reaches every exposed table. Check in §8.
 
 ### 1.3 Promoting the owner (once, by SQL)
+
+> **File:** [`supabase/manual/promote_super_admin.sql`](../supabase/manual/promote_super_admin.sql): set your email,
+> run it; it refuses an unknown email or a second `super_admin` and prints the uuid for `AGENTS_OWNER_USER_ID`.
 
 After the owner's first sign-in (recommended: **Continue with Google** with Google 2-Step on, no password; 08 §5.6):
 

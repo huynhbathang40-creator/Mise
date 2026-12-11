@@ -68,7 +68,8 @@ You are a meticulous data engineer... (system prompt = "personality")
     (status `pending`), then returns the proposal id to the model.
 - Agents never get a generic shell, network or `commit` tool. Committing is a **human action** only.
 - Note on models: Opus 5.5 does not accept forced `tool_choice` (`any`/`tool`). Use `auto` and steer
-  in the prompt. Handle `stop_reason: "refusal"` with `fallbacks: "default"` (server-side fallback beta),
+  in the prompt. Handle `stop_reason: "refusal"` by **stopping and showing the refusal; never retry on another
+  model** (D20). No `fallbacks` parameter, no fallback beta,
   and set `effort` explicitly (default `medium`).
 
 ## 3. Long agent jobs within Netlify's limits
@@ -730,10 +731,9 @@ Haiku costs about $0.02; even all-Sonnet fallback is about $0.36. Capping the co
   conflict (at most 5 times, then refuse).
 - **Settle after the call:** replace the reservation with the real `usage` (same CAS loop). A crash between
   reserve and settle leaves the reservation counted, which fails safe.
-- **What counts as a token (owner question; proposed default):** `input_tokens + cache_creation_input_tokens +
-  cache_read_input_tokens + output_tokens`, all at full weight. Simple and conservative. Because console turns
-  re-send cached agent prompts, this makes 300k fill quickly; the alternative is to count cache reads at 10 %,
-  matching their price.
+- **What counts as a token (settled by the owner, D20):** `input_tokens + cache_creation_input_tokens +
+  0.1 × cache_read_input_tokens + output_tokens`, rounded up. Cache reads count at **10 %**, matching their price,
+  for both counters. The reservation before a call stays at the full estimate.
 - Haiku and the Sonnet fallback share the insights counter. Each background-job turn reserves separately.
 
 **Rate limits (Free plan: 2 code rules):** rule 1 on `/api/insights`, rule 2 on `/api/agents/chat`. Blobs
@@ -857,7 +857,7 @@ function in the project, so every change to it needs this review again.
 
 1. ~~Do `/api/insights` and `/api/worldbank` stay anonymous?~~ **Answered: yes (D19, §5.13).**
 2. How should the $10 be split? Proposed: console stops at $8 per month, leaving about $2 for insights (§5.11).
-3. Should cache reads count fully against the daily token budgets, or at 10 %? (§5.11)
+3. ~~Should cache reads count fully against the daily token budgets, or at 10 %?~~ **Answered: 10 % (D20, §5.11).**
 4. Email sign-up and "forgot password" probably need a custom SMTP provider (a new third party) for real users
    (verify). Add one, or launch with Google sign-in only? (§5.2)
 5. Will you sign in to `/agents` with Google (with Google 2-Step on) and no password, as the v1 stand-in for MFA?
@@ -1014,9 +1014,8 @@ but the owner.
    `tool_choice: auto`. `tools` = the four tools of AC1.4 in a fixed order, each `strict: true` and
    `eager_input_streaming: true`. `system` = `[console preamble, agent body + its preloaded skills]` with
    `cache_control: { type: 'ephemeral' }` on the last system block (frozen bytes: no dates, ids or budget numbers in
-   it). `messages` = stored history + the new user text. For Opus/Sonnet, the refusal fallback of §2
-   (`betas: ['server-side-fallback-2026-07-01']`, `fallbacks: 'default'`); the model that actually answered
-   (`msg.model`) is logged and shown in the UI (see open question AC-Q2).
+   it). `messages` = stored history + the new user text. **No refusal fallback** (D20): no `fallbacks` parameter and
+   no fallback beta, so every turn is answered by the agent's own model (D5); `msg.model` is still logged.
 6. **Tool loop** (manual, shared with jobs): reserve budget before every model call (AC1.7). Stream deltas to the
    browser. On `stop_reason`: `end_turn` → done; `tool_use` → validate each `tool_use` input with zod (strict
    tools can still deliver truncated input under eager streaming), run the tool, return **all** `tool_result`s in
@@ -1225,8 +1224,8 @@ Per §5.11 and docs/07 "Cost and abuse controls"; this is how the console code u
   `reserve = ceil(bytes(system + tools + messages) / 3) + max_tokens`, store `budget`, key `agents/<UTC date>`,
   `{ used }`, strong read + `onlyIfMatch`, ≤ 5 CAS retries then refuse. A new day's key is created with `onlyIfNew`.
   Limit = `AGENTS_DAILY_TOKEN_BUDGET` (300,000).
-- **Settle** replaces the reservation with `input + cache_creation_input + cache_read_input + output` tokens (full
-  weight, §5.11 default) from `usage`. In chat, settle runs in a `finally` after the stream ends or aborts; in
+- **Settle** replaces the reservation with `input + cache_creation_input + 0.1 × cache_read_input + output` tokens
+  (rounded up; D20) from `usage`. In chat, settle runs in a `finally` after the stream ends or aborts; in
   `job-background` after each call. Unknown usage (crash, 60 s cut) → the reservation stays counted (fails safe).
 - **Monthly:** store `spend`, key `agents/<YYYY-MM>`, `{ microUsd, tokens }`, same reserve/settle loop. Reserve at
   the worst case (estimated input at the input price + `max_tokens` at the output price of `msg.model`, from
@@ -1240,8 +1239,7 @@ Per §5.11 and docs/07 "Cost and abuse controls"; this is how the console code u
 - **What the budget buys (measured on the current agent files):** an agent's system prefix (body + preloaded
   skills) is about 3.6k–9.5k tokens (≈ 4 bytes/token). A chat turn with 3 tool calls re-sends that prefix 4 times,
   plus the growing history, so a turn costs roughly 40–60k counted tokens at full weight: **about 5–7 such turns a
-  day**. Counting cache reads at 10 % (owner question 3) would roughly double or triple that. This is the main
-  reason to answer question 3 before launch. Alternative: send the agent body only and let the agent `read_file`
+  day**. The owner chose to count cache reads at 10 % (D20), which roughly doubles or triples that. Alternative: send the agent body only and let the agent `read_file`
   its skills on demand (fewer tokens per call, more calls); I recommend keeping the skills in the cached prefix.
 
 ## AC1.8 Console UI and gate states (`agents.html`, ADR 0003; UX flow 2)
@@ -1380,10 +1378,8 @@ stated status, **no** Anthropic call, **no** budget reservation, **no** GitHub w
   (`summary`, `files[{path, content}]`) should match §2/AC1.4 (`title`, `rationale`, `action`).
 - **Proposals for VS (security-privacy-expert):** indirect-access and HTML-injection screening rules, key-like
   strings blocked in every zone, the "looks like data" heuristic, JWKS fetch failure → 503 rather than 401.
-- **AC-Q1 (owner; same as open question 3):** cache reads at full weight make the 300k day about 5–7 tool-using
-  chat turns (AC1.7). Count them at 10 %?
-- **AC-Q2 (owner/VS):** the refusal fallback (`fallbacks: 'default'`, §2) can answer with a different model than
-  the agent's own (D5). Keep it (the UI shows the model that answered), or show the refusal and stop?
+- ~~AC-Q1~~ **Answered (D20):** cache reads count at 10 %.
+- ~~AC-Q2~~ **Answered (D20):** on a refusal, stop and show it; never retry on another model.
 - (verify) Vite emits no `modulepreload` for dynamically imported chunks in `agents.html`; `GET /auth/v1/user`
   answers `session_not_found` for a signed-out session (N16); GitHub's secondary limit on content-creating
   requests (an Approve makes ≤ 23).
