@@ -1,6 +1,6 @@
 # 0005: Approve guardrails: path lists, caps and re-checks
 
-Status: proposed
+Status: accepted
 Date: 2026-12-11
 
 ## Context

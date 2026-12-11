@@ -1,6 +1,6 @@
 # 0007: Recipe contract: confirmed date order, number format, casts and trim
 
-Status: proposed
+Status: accepted
 Date: 2026-12-11
 
 ## Context
@@ -18,8 +18,10 @@ whole; thousands separators are stripped according to the detected locale, the s
 the locale recorded in the recipe; trim removes leading and trailing whitespace only, with the same
 character set in both; parity is proven by golden tests that run one fixture through both. No recipe
 has shipped yet, so `mise_recipe: 1` can still be defined to include these fields without a migration.
-ux-designer-applehig proposed field names for the date step (docs/ux/01-date-order-confirmation.md);
-data-profiling-engineer is specifying detection, the trim set and the number grammar in docs/02.
+ux-designer-applehig proposed field names for the date step (docs/ux/01-date-order-confirmation.md).
+data-profiling-engineer specified and measured detection, the trim set, the number grammar and the SQL compile
+rules in docs/02, including the seven Power Query parity proposals of docs/04 §5.4 (all adopted). This ADR was
+updated on 2026-12-11 to match that final docs/02 text.
 
 ## Decision
 We will make every step self-contained: an emitter reads only the step (and the trim set of the recipe
@@ -33,7 +35,11 @@ We will record the date order on the `parse_date` step as
 `{"op": "parse_date", "column", "formats": [...], "day_month_order": {"value": "dmy" | "mdy" | "none", "source": "user" | "evidence" | "none_needed", "evidence": {counts}}}`.
 `formats` is the ordered list of strptime patterns to try. The schema rejects a numeric day/month
 pattern without a `dmy` or `mdy` value, a value that disagrees with the patterns, and a list holding a
-pattern and its day/month swap. `source` is `evidence` when a value in the profiled file proves the
+pattern and its day/month swap. Patterns use only the tokens `%d %m %Y %b %B`, literal characters and the
+space, and must contain `%Y`; one separator in the file gives one numeric pattern, all in the same order. Each
+pattern is tried on the trimmed value and kept only if the year has exactly four digits (1000 to 9999), per
+pattern, as `mise_year_ok(try_strptime(mise_trim(c), f))` in SQL and the `MiseDate` helper in M, so two-digit
+years are never read. `source` is `evidence` when a value in the profiled file proves the
 order, `user` only after the user answers, and `none_needed` when no numeric date was seen; there is no
 "guess" value, and `evidence` holds counts, never values. Change one: a column the user chose to keep
 as text (option C in docs/ux/01) gets no `parse_date` step; its `expected_columns` entry records
@@ -45,13 +51,15 @@ handling must be the same in both emitters, and a lowercase-month parity golden 
 
 We will record the number format on each `cast` step as
 `"number_format": {"label", "decimal", "group", "source"}`, and those are the only values the emitters
-read. Both emitters apply the same strict grammar from docs/02: a value that does not fit becomes
+read. `label` is `none`, `en`, `eu`, `space` or `apostrophe`; `group` is `","`, `"."`, `"space"` (any of U+0020,
+U+00A0 and U+202F), `"apostrophe"` or `null`; `source` is `evidence`, `user` or `none_needed`. Both parsers read
+the trimmed value themselves, whether or not the recipe has a `trim` step. Both emitters apply the same strict grammar from docs/02: a value that does not fit becomes
 missing and is counted, never repaired; otherwise they delete the group character, turn the decimal
 character into `.`, and parse culture-free. M never passes a culture argument for these columns,
 because culture rules are not ours to pin. A replay that finds values outside the stored grammar
-reports them, and a file whose format differs stops for confirmation. Whether ambiguous number formats
-get the same confirm screen as dates is an open owner question in docs/02; the `source: "user"` value
-allows it either way.
+reports them, and a file whose format differs stops for confirmation. docs/02 proposes that an ambiguous
+number format (`1,234` as `en` or `eu`) uses the same confirm screen as dates; D13 names only dates, so that
+stays an owner question, and the `source: "user"` value allows it either way.
 
 We will use logical types in the recipe (`"integer"`, `"decimal"`, `"date"`, `"text"`, `"boolean"`),
 never engine type names, in `cast.to` and in `expected_columns[].type`. `"decimal"` maps to DuckDB
@@ -60,8 +68,15 @@ rounded) and to M `type number`; `precision` and `scale` on the step are measure
 every run and only ever widened. Change two: the whole-number rule (D14a) is evaluated on every file,
 not only when the recipe is recorded. A step with `"to": "integer"` means "`BIGINT` in SQL and
 `Int64.Type` in M if every non-missing value in this file is whole, otherwise keep it decimal and
-report it". Both emitters implement that same branch, so next month's `2.5` is kept as `2.5` on both
-sides instead of being rounded by one and truncated by the other.
+report it". The engine measures the file before it compiles (docs/02 replay rule 7) and compiles the
+effective step, so `recipe.sql` shows what actually ran. The SQL integer cast is always the guarded
+`mise_whole` (`TRY_CAST` of a value proven whole), so a forced cast turns `2.5` into a counted NULL and never
+rounds it; more than 18 digits gives `DECIMAL(p,0)`, more than 38 keeps text, and a leading zero keeps text.
+The M emitter must implement the same per-file branch, so next month's `2.5` is kept as `2.5` on both sides.
+docs/04 §5.2 does not branch yet (its helper returns `null` for `2.5`); until bi-expert adds the branch, or the
+owner accepts that difference, `recipe.pq` and `recipe.sql` differ on that one input and the parity golden for it
+stays red. `fill` and `cap_outliers` always produce a decimal (`DOUBLE`) column, because a median or a fence can
+carry more decimals than the input; the step card says so, and medians and quartiles are taken on `c::DOUBLE`.
 
 We will define trim as removing a fixed character set from the start and the end of a value only,
 never inside it. The set is part of `mise_recipe: 1`: the 25 Unicode `White_Space` code points listed
@@ -74,8 +89,8 @@ We will prove all of this with parity goldens in `tests/golden/parity/`: each fi
 SQL emitter in DuckDB and, by the owner's manual check, through the M emitter in Power Query, and the
 outputs must match cell for cell. In CI the M text is compared to its golden file. Fixtures cover
 `05/11/2026` under both orders, a contradicting value on replay, `1,234.5` as `en`, `1.234,5` as `eu`,
-`1,2,3`, an integer cast whose next file holds `2.5`, leading zeros, padding with tab, NBSP and inner
-spaces, and lowercase month names.
+`1,2,3`, `space` groups with NBSP and U+202F, an integer cast whose next file holds `2.5`, leading zeros,
+two-digit years, padding with tab, NBSP and inner spaces, and lowercase month names.
 
 ## Consequences
 SQL and M agree by construction on the cases interview 03 found, and every remaining difference shows
@@ -94,12 +109,12 @@ through Arrow in JavaScript gives the unscaled integer, so the engine must cast 
 Two-digit years, times, Vietnamese month names and case-insensitive missing tokens are out of v1 and
 stay open in docs/02.
 
-Follow-ups: data-profiling-engineer updates the example recipe in docs/02 ("Cleaning Recipe", which
-still shows `"to": "double"`, a single `format` and the old `decimal` field), documents the per-file
-integer rule and `keep_as_text`, and implements the schema and goldens (DP1, Phase B); bi-expert
-implements the M side, including the integer branch and `MiseTrim`, and verifies `Text.Trim` with a
-character list (BI1); ux-designer-applehig renames `day_order`/`confirmed_by` in docs/ux/01 to
-`day_month_order.value`/`.source`; qa-engineer adds the parity goldens to the test plan (QA1).
+Follow-ups: data-profiling-engineer implements the schema, the compile rules and the goldens (Phase B;
+docs/02 already carries the final recipe shape); bi-expert aligns docs/04 with docs/02's final SQL, including
+the per-file integer branch in `MiseNumber`, and verifies `Text.Trim` with a character list (BI2);
+ux-designer-applehig still has to rename `day_order`/`confirmed_by` in docs/ux/01 to
+`day_month_order.value`/`.source` and drop `confirmed_at`; qa-engineer adds the parity goldens to the test plan
+(QA1).
 
 ## Alternatives considered
 Storing a locale tag such as `vi-VN` and letting each side parse with it was rejected because DuckDB

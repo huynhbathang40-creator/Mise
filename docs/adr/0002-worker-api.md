@@ -1,6 +1,6 @@
 # 0002: Engine worker API
 
-Status: proposed
+Status: accepted
 Date: 2026-12-11
 
 ## Context

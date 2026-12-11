@@ -1,6 +1,6 @@
 # 0004: Agent prompts live in the Functions bundle, never in `dist/`
 
-Status: proposed
+Status: accepted
 Date: 2026-12-11
 
 ## Context

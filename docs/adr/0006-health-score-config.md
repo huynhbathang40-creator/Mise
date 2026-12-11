@@ -1,6 +1,6 @@
 # 0006: Health Score: severity, one weights config, golden tests
 
-Status: proposed
+Status: accepted
 Date: 2026-12-11
 
 ## Context
