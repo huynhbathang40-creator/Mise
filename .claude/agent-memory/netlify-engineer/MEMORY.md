@@ -1,0 +1,1 @@
+- [Phase B build gotchas](phase-b-build-gotchas.md) — NODE_ENV in env -i, non-atomic local Blobs, scan shapes, path B placeholder

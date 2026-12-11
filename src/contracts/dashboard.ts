@@ -15,6 +15,10 @@ const column = z
   .refine((s) => !CONTROL.test(s), 'column name contains a control character');
 const panelId = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 
+/** Label the engine gives a NULL category and the "everything else" row of a top-N panel (the UI localizes both). */
+export const BLANK_LABEL = '(blank)';
+export const OTHER_LABEL = 'Other';
+
 export const GRAINS = ['day', 'week', 'month', 'quarter', 'year'] as const;
 export const grainSchema = z.enum(GRAINS);
 export type Grain = z.infer<typeof grainSchema>;
