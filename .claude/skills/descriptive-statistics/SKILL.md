@@ -7,7 +7,8 @@ user-invocable: false
 
 # Descriptive statistics (computed in DuckDB, never by an LLM)
 
-- **Percentiles / IQR:** `quantile_cont(c, [0.25, 0.5, 0.75])`; fences `q1 − 1.5·IQR`, `q3 + 1.5·IQR`.
+- **Percentiles / IQR:** `quantile_cont(c::DOUBLE, [0.25, 0.5, 0.75])` (always cast: on a DECIMAL column DuckDB
+  rounds the interpolated quartile to the column's scale; docs/02); fences `q1 − 1.5·IQR`, `q3 + 1.5·IQR`.
   Same semantics in M (`List.Percentile` with ExcelInc) and Tableau (`PERCENTILE`): golden-test it.
 - **Period change:** `(cur − prev) / NULLIF(prev, 0)`; report direction (up/down/flat with a ±0.5 %
   dead band) and skip when `prev` is 0 or missing.

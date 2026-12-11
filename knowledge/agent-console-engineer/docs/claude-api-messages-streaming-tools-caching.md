@@ -41,7 +41,9 @@ Behaviour that matters:
 
 ```ts
 import Anthropic from '@anthropic-ai/sdk';
-const client = new Anthropic();                     // reads ANTHROPIC_API_KEY (server only)
+// Mise (D15): always pass the key. `new Anthropic()` would read ANTHROPIC_API_KEY, which is never set,
+// and CI fails on a client built without apiKey. The console uses ANTHROPIC_AGENT_KEY.
+const client = new Anthropic({ apiKey: requireEnv('ANTHROPIC_AGENT_KEY') });
 const stream = client.messages.stream({
   model: 'claude-sonnet-5-5', max_tokens: 16000,
   thinking: { type: 'adaptive' }, output_config: { effort: 'medium' },

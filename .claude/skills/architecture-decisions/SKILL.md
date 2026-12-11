@@ -25,8 +25,11 @@ Alternatives considered: <short>
 ## Design review checklist
 - Does any user row or cell leave the browser? (Must not. Only schema + aggregates to `/api/insights`.)
 - Is a new server, database or third-party script introduced? (Not allowed without an owner decision.)
-- Module boundaries: `engine/` (worker, pure, no React) · `gen/` (pure emitters: SQL, M, DAX,
-  Tableau) · `app/` (React UI) · `netlify/functions/` (thin, validated, rate-limited).
+- Module boundaries (ADR 0001): `contracts/` (types + zod only) · `engine/` (worker, no React, no network) ·
+  `gen/` (pure, deterministic emitters) · `insights/` · `charts/` · `ui/` (presentational) · `app/` (routes, store;
+  network only in `app/api/`) · `agents/` (console entry, ADR 0003) · `netlify/functions/` (may import only
+  `src/contracts`). Checked in CI by `scripts/check-boundaries.mjs`; details in
+  `knowledge/software-architect/docs/module-boundaries.md`.
 - Contracts are typed (TypeScript types + zod at Function boundaries) and versioned
   (`mise_recipe: 1`).
 - Fits mobile memory budgets (docs/02 soft limits) and Netlify limits (60 s sync, 15 min background).

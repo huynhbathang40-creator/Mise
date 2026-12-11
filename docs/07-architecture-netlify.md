@@ -6,6 +6,9 @@
 > VS1 ([08](08-agent-console-security.md) §5.3-5.5, §5.8-5.11; [ADR 0003](adr/0003-agents-entry-and-csp.md),
 > [ADR 0004](adr/0004-agent-prompts-in-functions-bundle.md)). Updated again 2026-12-11 for [11](11-supabase-auth.md) §3 and §6 (Google
 > under the rewrite, `bad_oauth_state`, `/account/*` routes, the optional account-deletion rewrite).
+> Updated a third time 2026-12-11 for VS2 ([08](08-agent-console-security.md) §3.1, §5.3, §5.4, §5.13, §5.15): T6, T7(b), T9 and
+> T12(d) pass criteria, the path-B triggers, exact-endpoint proxying instead of `/auth/v1/*` (proposed, Medium), the `/rest/*` guard
+> always on, the `job-background` call and run-token rules, and anonymous public Functions (D19).
 > **Text only: there is no real `netlify.toml` yet.**
 
 **How to read the evidence tags.** Every fact that matters is tagged:
@@ -14,7 +17,10 @@
 - **[U]** unverified and **must be tested** (a test is named).
 - **[VS1]** a name, value or rule settled by `security-privacy-expert` in VS1 and copied here from docs/08 or the ADRs. It is a
   settled decision, not a Netlify fact: Netlify behaviour inside it keeps its own [V]/[M]/[U] tag. Still open on VS1's side:
-  the role-check method (option A recommended, **pending VS2**), `AGENTS_MONTHLY_USD_CAP` (proposed) and the owner questions in docs/08.
+  `AGENTS_MONTHLY_USD_CAP` (proposed) and the owner questions in docs/08. The role-check method (option A) and the `job-background`
+  run-token rules are **settled in VS2** and tagged [VS2] below.
+- **[VS2]** a rule settled by `security-privacy-expert` in VS2 and copied from docs/08. Same meaning as [VS1]: a decision, not a
+  Netlify fact; the Netlify behaviour inside it keeps its own tag.
 - **[SA1]** a route name, SQL fact or Supabase behaviour proposed by `supabase-auth-engineer` in [docs/11](11-supabase-auth.md)
   (a proposal for review, not yet settled; its own labels are [run], [pkg], [unverified]). Netlify behaviour inside it keeps my [V]/[M]/[U] tag.
 
@@ -78,15 +84,16 @@ All rows are **[V]** from `knowledge/netlify-engineer/docs/` unless tagged.
 
 | Route | Method | Kind | Auth | Rate limit | Reads secrets | Blobs (store → key) |
 |---|---|---|---|---|---|---|
-| `/api/insights` | POST | sync, Haiku | none (D17 reading: public) | **`config.rateLimit` rule 1 of 2** | insights Anthropic key | `budget` → `insights/<UTC date>` |
-| `/api/worldbank` | GET | sync, cached | none | Blobs per-IP counter | none | `ratelimit` → `wb/<ip-hash>/<minute>`, `wb-cache` → `<sample-id>` (24 h) |
+| `/api/insights` | POST | sync, Haiku | none, anonymous (D19); **ignores an `Authorization` header** and never logs it [VS2] | **`config.rateLimit` rule 1 of 2** | insights Anthropic key | `budget` → `insights/<UTC date>` |
+| `/api/worldbank` | GET | sync, cached | none, anonymous (D19); **ignores an `Authorization` header** and never logs it [VS2] | Blobs per-IP counter | none | `ratelimit` → `wb/<ip-hash>/<minute>`, `wb-cache` → `<sample-id>` (24 h) |
 | `/api/agents/list` | GET | sync | Supabase JWT + `super_admin` | Blobs counter | `GITHUB_TOKEN` | none |
 | `/api/agents/chat` | POST | **streaming** | same | **`config.rateLimit` rule 2 of 2** | agent Anthropic key, `GITHUB_TOKEN` | `budget` → `agents/<UTC date>` |
 | `/api/agents/jobs` (POST create) and `/api/agents/jobs/:id` (GET poll) | POST / GET | **sync** (`agents-jobs`): login check, writes `jobs`, then starts `job-background` | same | Blobs counter | none (the key is read by `job-background`) | `jobs` (strong) |
-| `job-background` (no public route; `/.netlify/functions/job-background`) | POST, from `agents-jobs` only | **background** (`config.background`, 15 min, 202) | run token in the body, see notes | none | agent Anthropic key, `GITHUB_TOKEN` | `jobs`, `budget` (reserve per turn) |
+| `job-background` (no public route; `/.netlify/functions/job-background`) | POST, from `agents-jobs` only | **background** (`config.background`, 15 min, 202) | run token in the body, rules in the notes [VS2] | none | agent Anthropic key, `GITHUB_TOKEN` | `jobs`, `budget` (reserve per turn) |
 | `/api/agents/proposals` | GET/POST | sync | same | Blobs counter | `GITHUB_TOKEN` | `proposals` |
 | `/api/agents/approve` | POST | sync | same + `Origin` check + proposal still `pending` + fresh login (§5.6) | Blobs counter | `GITHUB_TOKEN` | `proposals` (strong consistency) |
-| `/auth/v1/*` | any | **rewrite (proxy) to Supabase**, not a Function | Supabase itself | none (Supabase's own limits, T7) | none | none |
+| `/auth/v1/<endpoint>` for the nine endpoints supabase-js uses (proposed, see the redirects section; the fallback is the single `/auth/v1/*` rule) | any | **rewrite (proxy) to Supabase**, not a Function | Supabase itself | none (Supabase's own limits, T7) | none | none |
+| `/rest/*` (**always on**, every path A deploy) | any | **real 404** (`/api-not-found`), never proxied, never HTML 200 | none | none | none | none |
 | `/rest/v1/rpc/delete_my_account` (**optional**, path A only, only if the owner accepts account deletion, docs/11 Q3) | POST | **exact-path rewrite (proxy) to Supabase PostgREST**, not a Function | the caller's Supabase access token; the SQL function deletes only `auth.uid()` and refuses the owner [SA1] | none (T12) | none | none |
 | `/account/callback`, `/account/confirm`, `/account/reset` [SA1] | GET (navigation) | **client routes**, not Functions, not proxied. Path A: served by `index.html` through the SPA rule. Path B: `account.html` through `/account/*` | none (the pages call Supabase Auth) | none | none | none |
 
@@ -96,7 +103,16 @@ Notes:
 - **Only 2 rate-limit rules on Free [V]:** they go on the two Anthropic-spending public/console paths. Everything else uses Blobs counters plus the auth check and the workspace spend limit.
 - Every Function sets its own `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` (except `worldbank`) and `Referrer-Policy` headers **[V]**; the toml header rules do not reach them.
 - **Jobs are two Functions (docs/08 §3 [VS1]).** A background Function answers only 202 and no body **[V]**, so it cannot serve the status poll. `agents-jobs` (sync) checks login and role, creates `jobs/<id>` with `onlyIfNew`, and starts `job-background`; the browser polls `GET /api/agents/jobs/:id` (a sync route, login checked on every poll). This replaces my NE1 question about a background Function with a `config.path`, which is no longer needed: `job-background` has no `path`, so it exists only at `/.netlify/functions/job-background` **[V: a custom path removes that URL; no path keeps it]**.
-- **`job-background` is a public URL [V: every Function is an HTTP endpoint] and no user token reaches it, so it must authenticate its caller.** Proposal **[U]**, for agent-console-engineer and security-privacy-expert to confirm: `agents-jobs` stores a random `runToken` in `jobs/<id>` and sends `{jobId, runToken}` in the body (≤ 256 KB [V]); `job-background` loads the record with strong consistency, rejects anything but `queued` with a matching token (and an expired lease on a retry), and moves it to `running` with `onlyIfMatch`. Test: a POST with a guessed id or no token changes nothing and costs no tokens. Also **[U]**: how `agents-jobs` calls `job-background` on the same site (`fetch` to `${URL}/.netlify/functions/job-background`), and that the 202 comes back fast; test in the first deploy.
+- **`job-background` is a public URL [V: every Function is an HTTP endpoint] and no user token reaches it, so it authenticates its caller with a per-job run token. Settled in VS2 (docs/08 §3.1) [VS2]:**
+  1. **Generate:** `agents-jobs` makes 32 random bytes (`crypto.randomBytes(32)`, base64url), not `randomUUID()`.
+  2. **Store only the hash:** `runTokenHash = sha256(runToken)` and `queuedUntil = now + 2 min` go in `jobs/<id>`. The poll response is built from an explicit allow list (a zod output schema) and never contains `runTokenHash`; a test asserts the key is absent.
+  3. **Trust nothing else in the body:** `job-background` accepts a strict zod body `{jobId, runToken}` (≤ 1 KB, no other keys; the 256 KB background payload cap is **[V]** and far above this). Agent, task, model, `sub` and limits come only from the Blobs record `agents-jobs` wrote after the full login check.
+  4. **Check, then claim atomically:** read the record with `consistency: "strong"` **[V]**, compare `sha256(runToken)` with `crypto.timingSafeEqual`, accept only (a) `queued` and `now < queuedUntil`, or (b) `running` with an expired lease (`leaseUntil < now`: the Netlify retry after a crash, retried after 1 then 2 min **[V]**). Then write `status: running, leaseUntil: now + 15 min` with `onlyIfMatch: <etag>` **[V: example 01 pattern]**. A lost race or any mismatch stops at once, spends no tokens and logs `job_auth_rejected` (a counter, never the token). A background Function always answers 202 **[V]**, so the caller learns nothing.
+  5. **One token per invocation chain:** a continuation past 15 min writes a new `runTokenHash` with `onlyIfMatch` before it starts the next invocation; the old token stops working. Status `done`, `failed`, `cancelled` and `budget_exhausted` accept no token.
+  6. **Call our own site only:** `agents-jobs` (and a continuing `job-background`) calls `` `${process.env.URL}/.netlify/functions/job-background` `` with **`redirect: "error"`**. It **never** builds that URL from the request's `Host`, `X-Forwarded-Host` or `req.url`: a spoofed host would make the Function POST a valid run token to an attacker's server. `URL` is the same variable the `Origin` check uses; it is set by Netlify **[M]**, so the first deploy logs (once, no secret) that it is the production origin **[U]**. The sync caller awaits only the 202 (`AbortSignal.timeout(5000)`); a non-202, a timeout or a redirect marks the job `failed` with reason `start_failed` instead of leaving it `queued`.
+  7. **Never log** `runToken` or the body, and never store the owner's access token in the job (a bearer credential does not belong in Blobs).
+  - Residual (accepted, Low, VS2): a demotion between creation and the run does not stop a queued job; it only produces proposals and Approve re-checks everything.
+  - Tests (QA1): no token, wrong token, right token for another job id, replay after `running` with a live lease, replay after `done`, token after `queuedUntil` and extra body keys all change nothing in Blobs and reserve no budget; a retry after a crash (expired lease) continues; a poll never contains `runTokenHash`; `agents-jobs` with a forged `Host` / `X-Forwarded-Host` still calls `URL`; a 3xx from the target is refused by `redirect: "error"`. **[U]** to test in the first deploy: the 202 returns fast, and `fetch` to our own site's `/.netlify/functions/…` is allowed from a Function.
 
 ## Secrets and variables
 
@@ -131,7 +147,7 @@ Only the two `VITE_` rows are allowed into the build environment (next section);
 
 **Where docs/08 and the Free plan differ.** docs/08 says the secret rows are "kept out of the build". On Free there is no scope setting that does that **[V]**; it is done only by the empty-environment build below. If the build command ever loses `env -i`, those secrets are visible to `npm test`.
 
-**Role-read method and `SUPABASE_JWKS_URL`:** settled as derived (above). The role check is option A (own `profiles` row under RLS, via `GET <url>/rest/v1/profiles` from the Function) **pending VS2**; it needs no extra variable, only the two Supabase values already listed.
+**Role-read method and `SUPABASE_JWKS_URL`:** settled (VS2) as derived (above). The role check is option A (own `profiles` row under RLS, via `GET <url>/rest/v1/profiles` from the Function with the caller's token and the publishable key) **[VS2]**: no custom access token hook in v1, no secret key; it needs no extra variable, only the two Supabase values already listed.
 
 ## Build: the empty environment (interview 04, R1)
 
@@ -187,7 +203,7 @@ Rule: **exactly one `Content-Security-Policy` per route.** Two enforced policies
 - No `<meta http-equiv="Content-Security-Policy">` in any HTML file (it would be a second policy). The CI check greps for it.
 - Other rules (`/assets/*`, `/sw.js`, `/auth/v1/*`, `/account/*`, the one rpc path, …) set only `Cache-Control` or `Content-Type`, so they never collide with the `/*` rule.
 - `/*` also covers `/assets/*`, which matters: the **DuckDB worker takes its CSP from its own script response** **[M]**, so `connect-src 'self'` must be on the worker file too (interview 04, R7). `/assets/*` keeps the strict policy in **both** paths **[VS1]**.
-- Headers do not apply to Function responses [V], so `/api/*` JSON carries only what each Function sets. **The same note says they are not applied to proxied responses either [V]**: the `/auth/v1/*` replies (Supabase JSON) will probably carry neither our CSP nor our `Cache-Control`. That is why the no-store rule below is a belt, and T6 and T9 are the proof.
+- Headers do not apply to Function responses [V], so `/api/*` JSON carries only what each Function sets. **The same note says they are not applied to proxied responses either [V]**: the `/auth/v1/*` replies (Supabase JSON) will probably carry neither our CSP nor our `Cache-Control`. That is why the no-store rule below is a belt, and T6 and T9 are the proof [VS2]. The same gap means proxied replies carry **no CSP and no `nosniff` from us**: a proxied `text/html` reply would run in our origin without our CSP, so T9 fails on any HTML reply from `/auth/v1/*`.
 - `frame-ancestors 'none'` is **required** on `/agents` (clickjacking on Approve) **[VS1]**; with path A it comes from `/*`, with path B it is in both CSP variants.
 
 ```toml
@@ -202,9 +218,11 @@ Rule: **exactly one `Content-Security-Policy` per route.** Two enforced policies
     Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
     # No COOP/COEP: not needed for single-threaded DuckDB, and COOP same-origin can break OAuth popups.
 
-# ---- Supabase Auth proxy: never cache (docs/08 T6). Cache-Control only, so no CSP collision ---
-# [V] says header rules are not applied to proxied responses, so this may be inert. If T6 shows
-# a cacheable /auth/v1/* response, report it: the fix is not a Function (R3 allows none for this).
+# ---- Supabase Auth proxy: never cache. Cache-Control only, so no CSP collision. KEEP, but it is NOT a control ---
+# [V] says header rules are not applied to proxied responses, so this is probably inert. No test may pass
+# because of it and no doc may cite it as the protection [VS2]. The proof is T6 (outcome: no shared-cache
+# hit, Age absent or 0, two tokens never share a /user body). A shared-cache hit on token/user/verify =
+# path B; there is no fix in our rules, and a Function to rewrite headers would be a new server path (D0).
 [[headers]]
   for = "/auth/v1/*"
   [headers.values]
@@ -274,30 +292,57 @@ Why each CSP directive, and how sure we are:
 
 Netlify processes redirect rules **top to bottom, first match wins [M]**. The catch-all must be last, and must never turn an `/api/*` or `/auth/v1/*` miss into an HTML 200 (which would make a broken Function look like success and would feed `index.html` to a JSON client).
 
-Order **[VS1, docs/08 §5.9]**, extended for docs/11: `/auth/v1/*` (200, force) first; then, **only if the owner accepts account deletion**, the exact path `/rest/v1/rpc/delete_my_account` (200, force) and a `/rest/*` 404 guard; then `/api/*`; then `/agents` (the separate HTML entry, ADR 0003); then the SPA fallback last. The three account routes (`/account/callback`, `/account/confirm`, `/account/reset` [SA1]) need **no rule of their own under path A**: they are SPA routes and fall to the last rule. Under path B `/account/*` joins the list as its own HTML entry (`account.html`).
+Order **[VS1, docs/08 §5.9]**, extended for docs/11 and VS2: the auth proxy rules (200, force) first, then a 404 guard for every other `/auth/v1/*` path; then, **only if the owner accepts account deletion**, the exact path `/rest/v1/rpc/delete_my_account` (200, force); then the **`/rest/*` 404 guard, always on, whether or not the delete rule exists** [VS2: the guard is what keeps `/rest/v1/*` from ever answering with the SPA's HTML 200 or reaching Supabase]; then `/api/*`; then `/agents` (the separate HTML entry, ADR 0003); then the SPA fallback last. The three account routes (`/account/callback`, `/account/confirm`, `/account/reset` [SA1]) need **no rule of their own under path A**: they are SPA routes and fall to the last rule. Under path B `/account/*` joins the list as its own HTML entry (`account.html`).
 
 ```toml
 # 1. Same-site Supabase Auth proxy (D15/D16 plan). Placeholder: real project ref goes here by the owner.
 #    Before /agents/* and before the SPA fallback, so no HTML rule can ever answer an auth call.
+#    RECOMMENDED (Medium if not done, VS2; not a release blocker if T9 passes): one EXACT rule per endpoint
+#    supabase-js 2.120.0 uses, instead of /auth/v1/*. Less proxied surface, fewer chances of a proxied HTML
+#    page, and the admin, SSO, MFA and settings endpoints are not reachable through our origin. 9 rules, same shape:
+#      signup  token  logout  user  recover  verify  resend  authorize  health        (health = smoke test only)
+#    (`otp` only if a code is ever SENT by API: v1 does not.) Query strings (?grant_type=pkce, ?provider=...,
+#    ?redirect_to=...) must reach Supabase unchanged: a rule with no query in `from` matches any query [M]; T1, T2, T4 prove it [U].
 [[redirects]]
-  from = "/auth/v1/*"
-  to = "https://<PROJECT-REF>.supabase.co/auth/v1/:splat"
+  from = "/auth/v1/token"
+  to = "https://<PROJECT-REF>.supabase.co/auth/v1/token"
   status = 200
   force = true
+# ...the same block, with its own `from` and the identical path in `to`, for each of:
+#    /auth/v1/signup /auth/v1/logout /auth/v1/user /auth/v1/recover /auth/v1/verify /auth/v1/resend
+#    /auth/v1/authorize /auth/v1/health
+#    Whether a trailing slash (/auth/v1/token/) also matches is [M]; record it in T9. Netlify does not filter
+#    by method [M], so each rule proxies every method; Supabase answers 405 where needed.
 
-# 1b. OPTIONAL (path A only; omit it, and its header rule and test T12, if the owner declines account
+# 1a. Guard (needed only with the exact rules above): every OTHER /auth/v1/* path is a real 404, never proxied and
+#     never the SPA's HTML 200. After the nine exact rules (first match wins [M]).
+[[redirects]]
+  from = "/auth/v1/*"
+  to = "/api-not-found"
+  status = 404
+  force = true
+
+#    FALLBACK if the exact rules cannot be made to work (a supabase-js endpoint is missing, or T1/T2/T4 fail only
+#    because of the narrowing): replace rules 1 and 1a by the single wide rule below, and re-run T1-T10.
+#    [[redirects]]
+#      from = "/auth/v1/*"
+#      to = "https://<PROJECT-REF>.supabase.co/auth/v1/:splat"
+#      status = 200
+#      force = true
+
+# 1b. OPTIONAL (path A only; omit it, and its header rule and the delete part of T12, if the owner declines account
 #     deletion or T12 fails). EXACT path: no splat, so no other /rest/v1/* path can ever reach Supabase.
-#     Right after rule 1 and before every HTML rule, for the same reason. Netlify does not filter by HTTP
-#     method [M], so a GET reaches Supabase too; the SQL function is POST-only in practice and the
-#     check below records what a GET returns.
+#     Right after rule 1/1a and before every HTML rule, for the same reason. Netlify does not filter by HTTP
+#     method [M], so a GET reaches Supabase too; T12(d) is a pass/fail row: a GET or HEAD deletes nothing
+#     (PostgREST runs GET in a read-only transaction and the function is `volatile`, docs/08 §5.15).
 [[redirects]]
   from = "/rest/v1/rpc/delete_my_account"
   to = "https://<PROJECT-REF>.supabase.co/rest/v1/rpc/delete_my_account"
   status = 200
   force = true
 
-# 1c. OPTIONAL guard, only with 1b: every other /rest/* path is a real 404, never the SPA's HTML 200 and
-#     never proxied. After 1b (first match wins [M]), so the exact rule above still matches first.
+# 1c. ALWAYS ON (VS2), even when rule 1b is absent: every /rest/* path is a real 404, never the SPA's HTML 200
+#     and never proxied. With 1b present it sits after it (first match wins [M]), so the exact rule still matches first.
 [[redirects]]
   from = "/rest/*"
   to = "/api-not-found"
@@ -331,7 +376,7 @@ Order **[VS1, docs/08 §5.9]**, extended for docs/11: `/auth/v1/*` (200, force) 
   status = 200
 ```
 
-- `force = true` on the proxy and 404 rules (1, 1b, 1c, 2) makes them win even if a static file with that name exists. The agents and SPA rules have no `force`, so real files (`/assets/*`, `/sw.js`, `/manifest.webmanifest`, `/agents.html` itself) are served as files **[M]**.
+- `force = true` on the proxy and 404 rules (1, 1a, 1b, 1c, 2) makes them win even if a static file with that name exists. The agents and SPA rules have no `force`, so real files (`/assets/*`, `/sw.js`, `/manifest.webmanifest`, `/agents.html` itself) are served as files **[M]**.
 - A missing `/assets/x.js` must be a 404, not `index.html`: add `from = "/assets/*"`, `status = 404` before rule 4 if the test shows it falls through **[U]**.
 - **Service worker side (hand to pwa-mobile-expert, PW1):** Workbox `navigateFallbackDenylist` must include `/^\/api\//`, `/^\/auth\//`, `/^\/rest\//`, `/^\/agents/` and `/^\/account/` **in both paths** (the account routes are now the same in A and B, so the list no longer changes); it must never answer `/agents/*` or `/account/*` with a precached public `index.html`. The `/api/agents/*` routes stay NetworkOnly, and so does the rpc path. A stale precached `index.html` with an old `?code` or `?token_hash` is exactly what T8 checks.
 - **Account routes [SA1, docs/11 §2.2].** The placeholder `/auth/callback` and `/auth/reset` are replaced everywhere by **`/account/callback`** (Google return), **`/account/confirm`** (sign-up link) and **`/account/reset`** (recovery link). They are exact entries on Supabase's allow list, **no wildcards** [VS1]. They are not under `/auth/v1/*`, so they never enter the proxy.
@@ -352,42 +397,44 @@ Order **[VS1, docs/08 §5.9]**, extended for docs/11: `/auth/v1/*` (200, force) 
 3. In Google Cloud, create a *Web application* OAuth client for the test project. **Authorized redirect URI: exactly `https://<ref>.supabase.co/auth/v1/callback`**; leave Authorized JavaScript origins empty; scopes `openid email profile` [VS1]. Paste the client id and **client secret into the test Supabase dashboard only** (Auth → Providers → Google). The secret never goes into Netlify env vars, the repo or a chat.
 4. Use a Google account that is a test user, and a test email you control.
 
-### Tests (one list: VS1's T1-T11, docs/08 §5.4, plus T12 added here for docs/11 §6; QA1 owns the tests, netlify-engineer prototypes them)
+### Tests (one list: VS1's T1-T11 as tightened in VS2, docs/08 §5.4, plus T12 added here for docs/11 §6 and tightened in VS2 (docs/08 §5.15); QA1 owns the tests, netlify-engineer prototypes them)
 
-Run in this order. T1 to T10 must pass to adopt the rewrite. My earlier NE1 tests are folded into these rows, not repeated.
+Run in this order. T1 to T10 must pass to adopt the rewrite. Run them with the exact-endpoint rules (the recommended layout); if the owner keeps the single `/auth/v1/*` rule, run them again against that. My earlier NE1 tests are folded into these rows, not repeated.
 
 | # | Check | How | Pass |
 |---|---|---|---|
-| T1 | Proxy forwards `apikey` and `Authorization` headers and the JSON body | First by hand: `curl -si https://<site>/auth/v1/health` and `…/auth/v1/settings -H "apikey: <publishable>"` (200, Supabase JSON, never HTML: `:splat` and query strings pass). Then Playwright: email sign-up, log in, `getUser`, refresh, log out through `/auth/v1/*`, plus the sign-up confirmation and forgot-password emails | All succeed; zero CSP violations; zero requests to `*.supabase.co` from the page. **Record, not pass/fail:** proxy timeout and any size limit seen on Free **[U]** |
+| T1 | Proxy forwards `apikey` and `Authorization` headers and the JSON body | First by hand: `curl -si https://<site>/auth/v1/health` and `…/auth/v1/user -H "apikey: <publishable>"` (Supabase JSON, never HTML; `/auth/v1/settings` is **not** proxied under the exact rules and must be a 404 from rule 1a; query strings pass). Then Playwright: email sign-up, log in, `getUser`, refresh, log out through `/auth/v1/*`, plus the sign-up confirmation and forgot-password emails | All succeed; zero CSP violations; zero requests to `*.supabase.co` from the page. **Record, not pass/fail:** proxy timeout and any size limit seen on Free **[U]** |
 | T2 | **PKCE code exchange** works through the proxy | Password reset and the Google flow (T4) end with `POST /auth/v1/token?grant_type=pkce` on our origin | 200 and a session; `?code` removed from the URL afterwards |
 | T3 | `iss` in tokens is unchanged | Decode an access token obtained via the proxy | `iss === https://<ref>.supabase.co/auth/v1` (the Functions pin this), `aud` contains `authenticated` |
 | T4 | **Google OAuth** end to end. **Watch for `bad_oauth_state`: that result means path B** | Playwright headed, owner completes the Google consent once: `signInWithOAuth({ provider: "google", options: { redirectTo: "https://<site>/account/callback" } })` from a **button**, not a form. Log every navigation and every response header on the way (`Set-Cookie` on the proxied `/auth/v1/authorize` reply included). The failure shows where Google sends the browser back: `https://<ref>.supabase.co/auth/v1/callback` (not through our proxy), so Playwright records the final URL and, on failure, the `error`, `error_code` and `error_description` in the query of `/account/callback`, or the JSON page Supabase shows [U: which of the two] | Lands on `/account/callback`, `?code` exchanged, session created; no CSP violation; **no `bad_oauth_state`**; `redirect_uri` seen in T5 is the `supabase.co` address. **Fail with `error_code=bad_oauth_state`** (or the same text anywhere in the flow): stop, do not retry with tweaks, adopt path B (see the decision rule). Likely cause [U, docs/11 §3.4]: Supabase keeps the OAuth state in a cookie set on the proxied `authorize` reply, so it sits on our host and is not sent when Google returns the browser to `supabase.co`; a `Set-Cookie` on that reply in T6 is the early warning. Any other T4 failure (CSP violation, wrong landing page, no session): report, not a path switch |
 | T5 | 3xx from Supabase are passed to the browser, not followed by the proxy | `curl -sI "https://<site>/auth/v1/authorize?provider=google&redirect_to=https://<site>/account/callback"` | `302` (or `303`) with `Location: https://accounts.google.com/…`. **Record the `redirect_uri` inside it.** If it shows our host instead of `<ref>.supabase.co`, stop and report: the Google client would need a second redirect URI, which is a VS1 decision |
-| T6 | Proxied auth responses are never cached | Response headers on `/auth/v1/token` and `/auth/v1/user`, and the Netlify cache status header **[U: name]**; repeat a `GET /auth/v1/user` with two different tokens | `no-store` or no shared cache hit; the second token never receives the first user's body. If our `Cache-Control: no-store` rule is inert on proxied responses (expected, see headers section) and Supabase sends none, report it. **Record:** does any `Set-Cookie` appear on proxied responses (T4 included)? |
-| T7 | Supabase auth **rate limits per IP** still apply per user, not to Netlify's egress IPs | 10 failed logins from IP A (a phone hotspot or a second network), then 1 login from IP B | B is not blocked. If B is blocked, all users share one bucket and the rewrite **fails**, unless Supabase honours `X-Forwarded-For` from the proxy (verify) |
+| T6 | Proxied auth responses are never cached, and the test proves the **outcome, not the header** [VS2] | Headers of `/auth/v1/token` (POST), `/auth/v1/user` (GET with `Authorization`), `/auth/v1/verify` and `/auth/v1/authorize`, plus Netlify's cache status header **[U: name]**. Then `GET /auth/v1/user` with token A, then token B, twice each (A, B, A, B), same URL, different `Authorization` | **No shared-cache hit** (cache status never a hit), **`Age` absent or 0**, and **two tokens never share a `/user` body** (B never gets A's body, nor A B's). **Record** on every reply: `Cache-Control`, `ETag` / `Last-Modified`, `Set-Cookie`, `Age`, the cache status, and whether our `no-store` appears. Our `no-store` rule is probably inert on proxied replies (see the headers section): **no pass may rest on it**. If Supabase sends no `Cache-Control` and no hit is ever seen, that passes (record it; re-run T6 after any Netlify or Supabase change). **A cache hit on a token, user or verify reply = fail, path B** (no fix inside our rules: a Function to rewrite headers would be a new server path, D0, and needs an owner decision) |
+| T7 | Supabase auth **rate limits per IP** still apply per user, not to Netlify's egress IPs, **and cannot be reset by the client** [VS2] | (a) Failed logins / `verifyOtp` with wrong codes from IP A (a phone hotspot or a second network) until limited, then 1 attempt from IP B. (b) **Forged header case:** from IP A, repeat the failing attempts while sending a different forged `X-Forwarded-For: 203.0.113.<n>` (and `X-Real-IP`) on **every** request | (a) B is not blocked. (b) A **stays** blocked. If (a) fails, one attacker locks everyone out (all users share Netlify's egress bucket), unless Supabase honours `X-Forwarded-For` from the proxy (verify). If (b) fails, an attacker resets the limit per request and can **brute-force the typed email code** (docs/08 §5.5) and passwords. **Either = fail, path B** |
 | T8 | The service worker never touches `/auth/v1/*`, `/rest/*` or `/account/*` (`/account/callback`, `/account/confirm`, `/account/reset`) | DevTools → Network "from ServiceWorker" column; offline reload of each of the three account routes with a stale `?code=` or `?token_hash=` | Network-only; no navigation fallback to a cached `index.html` with a stale `?code` or `?token_hash` |
-| T9 | Exactly one CSP header on every route, including proxied responses | `scripts/check-headers.sh` (below): `curl` on `/`, `/agents`, `/agents/x`, `/assets/<worker>.js`, `/auth/v1/health` | One `content-security-policy` line each; proxied JSON may carry ours or none, never two |
+| T9 | Exactly one CSP header on every route, and **no proxied response is HTML** [VS2] | `scripts/check-headers.sh` (below): `curl` GET headers on `/`, `/agents`, `/agents/x`, `/account/callback`, `/assets/<worker>.js`, then on `/auth/v1/health`, `/auth/v1/nope`, `/auth/v1/verify?type=x`, `/auth/v1/authorize` with a bad `redirect_to`, and `/auth/v1/token/` (trailing slash) | One CSP on every page and asset. **T9 fails if any proxied `/auth/v1/*` reply has `Content-Type: text/html`** (a proxied HTML page would run on our origin with no CSP and could read the session in localStorage); every such reply is JSON or a 3xx. Under the exact rules `/auth/v1/nope` is a 404 from rule 1a (JSON-ish or empty, never the SPA). An HTML reply = narrow the rewrite to the exact endpoints and re-run, else path B |
 | T10 | Canary (R8) covers auth traffic | Canary file loaded, then sign up / log in | No canary marker in any `/auth/v1/*` request body |
 | T11 | Real phones | iPhone Safari, iPhone installed PWA, Android Chrome, Android installed PWA | Email login and Google login complete. iPhone caveat (docs/08 §5.5): PKCE needs the same browser storage at both ends, and mail links open in Safari, not the installed PWA, so confirmation and recovery may need the 6-digit email code. A launch gate, not a rewrite gate |
-| T12 | **Optional exact-path rewrite `/rest/v1/rpc/delete_my_account`** (docs/11 §6). Run only if the owner accepts account deletion (docs/11 Q3). Needs rules 1b and 1c and the migration on the test project | (a) Hand: `curl -si -X POST https://<site>/rest/v1/rpc/delete_my_account -H "content-type: application/json" -d '{}'` with **no** key, then with `apikey` only: JSON from Supabase (401/403 or `42501`), never HTML, nothing deleted. (b) Playwright with a throwaway user: sign up, confirm, log in, then `rpc('delete_my_account')` from the wrapper: the page's only requests are same-origin, one `POST /rest/v1/rpc/delete_my_account`, `apikey` and `Authorization` forwarded, then `signOut({scope:'local'})`; the user and profile are gone in the test dashboard, and the old token now gets **403** from a console Function (docs/11 N29). (c) **Exactness:** `GET` and `POST` on `/rest/v1/profiles`, `/rest/v1/rpc/handle_new_user`, `/rest/v1/rpc/delete_my_account/x` and `/rest/v1/` each return **404 from rule 1c** (our `/api-not-found`), with no Supabase header and no HTML 200. (d) Record, not pass/fail: the status and body of a `GET` on the exact path (Netlify does not filter by method [M]); proxied `Set-Cookie`; trailing-slash behaviour (`…/delete_my_account/`) | (a)-(c) pass; zero requests to `*.supabase.co`; no CSP violation; the owner account is refused (docs/11 §6.2) when the owner's session calls it on the test project. **If (c) fails, remove rule 1b at once**: a rewrite that is not exact is the `/rest/v1/*` hole we refuse |
+| T12 | **Optional exact-path rewrite `/rest/v1/rpc/delete_my_account`** (docs/11 §6, docs/08 §5.15). Run only if the owner accepts account deletion (docs/11 Q3). Needs rule 1b and the migration on the test project. **Parts (c) and (e) apply even without 1b**, because rule 1c is always on | (a) Hand: `curl -si -X POST https://<site>/rest/v1/rpc/delete_my_account -H "content-type: application/json" -d '{}'` with **no** key, then with `apikey` only: JSON from Supabase (401/403 or `42501`), never HTML, nothing deleted. (b) Playwright with a throwaway user: sign up, confirm, log in, then `rpc('delete_my_account')` from the wrapper: the page's only requests are same-origin, one `POST /rest/v1/rpc/delete_my_account`, `apikey` and `Authorization` forwarded, then `signOut({scope:'local'})`; the user and profile are gone in the test dashboard, and the old token now gets **403** from a console Function (docs/11 N29). (c) **Exactness:** `GET` and `POST` on `/rest/v1/profiles`, `/rest/v1/rpc/handle_new_user`, `/rest/v1/rpc/delete_my_account/x` and `/rest/v1/` each return **404 from rule 1c** (our `/api-not-found`), with no Supabase header and no HTML 200. (d) **Method, pass/fail [VS2]:** a `GET` and a `HEAD` on the exact path delete **nothing** (PostgREST runs GET in a read-only transaction and the function is `volatile`): create a throwaway user, send `GET` and `HEAD` with that user's token, then check the user and profile still exist in the test dashboard and that the reply is an error, not a 2xx success body. (e) Record: proxied `Set-Cookie`; trailing-slash behaviour (`…/delete_my_account/`); `-d '{"x":"canary"}'` returns an error and stores nothing | (a)-(d) pass; zero requests to `*.supabase.co`; no CSP violation; the owner account is refused (docs/11 §6.2) when the owner's session calls it on the test project. **If (c) fails, remove rule 1b at once**: a rewrite that is not exact is the `/rest/v1/*` hole we refuse. **A failed (d) fails only the deletion feature, not the path** |
 
-**Decision rule [VS1].**
+**Decision rule [VS1, confirmed and tightened in VS2, docs/08 §5.4].**
 - **T1 to T10 pass: adopt the rewrite (path A)**; keep one CSP with `connect-src 'self'` on every route. Record the result in decisions.md (via the Orchestrator). T11 is checked before launch.
-- **T5, T7 or T2 fails, or T4 fails with `bad_oauth_state`: use the fallback** (path B, below) [VS1 names T2/T5/T7; T4 + `bad_oauth_state` added from docs/11 §3.4, to be confirmed by VS1/ADR 0003]. The account URLs do not change, so nothing on Google's or Supabase's side moves.
-- **T12 is not a gate for the path.** It decides only whether the in-app "Delete my account" ships under path A. If T12 fails, delete rule 1b/1c and the rpc header rule, and the deletion button is not shipped (the owner decides the alternative: docs/11 Q3). Under path B no rule is needed (the `/account` entry calls Supabase directly).
-- Any other row fails: report it to the Orchestrator for VS1/SA1 (T3 and T10 point to a bug or a design change, not to a path switch). I will not pick between adopting and falling back on a row VS1 did not name.
+- **Path B if any of: T2, T5, T6 (a shared-cache hit on a token, user or verify reply), T7 (a or b), or T4 with `bad_oauth_state`.** The account URLs do not change, so nothing on Google's or Supabase's side moves. `bad_oauth_state` is the specific, expected way the split "authorize through the proxy, callback direct to supabase.co" breaks; do not retry with tweaks.
+- **T3 failing** (an `iss` that is not `https://<ref>.supabase.co/auth/v1`) stops the test and goes back to security-privacy-expert: never "fix" it by pinning our own host as the issuer.
+- **T9 failing** (a proxied reply is HTML): first narrow the rewrite to the exact endpoints (rules 1 and 1a above) and re-run, else path B.
+- **T12 is not a gate for the path.** It decides only whether the in-app "Delete my account" ships under path A. If T12 (a, b, c or d) fails, delete rule 1b and the rpc header rule (**rule 1c stays**) and the deletion button is not shipped (the owner decides the alternative: docs/11 Q3). Under path B no rule is needed (the `/account` entry calls Supabase directly).
+- Any other row fails: report it to the Orchestrator for VS/SA1 (T10 points to a bug or a design change, not to a path switch). I will not pick between adopting and falling back on a row VS did not name.
 - Last resort, owner decision only: add the Supabase origin to `connect-src` on every page.
 
 **What the tests settle (all [U]):**
 - **Does a `status = 200` proxy rewrite work for the Google OAuth redirect flow?** The expected mechanics **[M]**: the browser navigates to `<our origin>/auth/v1/authorize`, Netlify proxies it, Supabase answers `302` to Google, Netlify passes the `302` through, Google redirects back to Supabase's own `…supabase.co/auth/v1/callback`, and Supabase redirects to our `redirect_to`. PKCE keeps the verifier in browser storage on our origin and no cookie is needed, so this should work. It breaks if Netlify follows the redirect itself, if Supabase builds `redirect_uri` from the forwarded host, or if an auth cookie is set on the Supabase domain and lost. T5 (curl), T4 and T6 settle each.
-- **Only `/auth/v1/*` is proxied, plus (optional, T12) the one exact path `/rest/v1/rpc/delete_my_account`.** The browser never calls `/rest/v1/profiles`; the Functions do the role check (D17, docs/08 §5.3). The rpc path stays exact for a reason: the publishable key reaches every exposed table, so a `/rest/v1/*` rewrite would open them all to same-origin script; `src/app/api/auth.ts` must expose `rpc('delete_my_account')` and no other `.rpc()` or `.from()` (lint rule, proposal for Tam/Rhea). The UI learns whether to show the "Agents" link from `GET /api/agents/list` (403 for everyone but the owner). Any rewrite beyond these two needs T1-T10 again and an owner decision.
+- **Only the `/auth/v1/*` endpoints supabase-js uses are proxied (nine exact rules, proposed; the single `/auth/v1/*` rule is the fallback), plus (optional, T12) the one exact path `/rest/v1/rpc/delete_my_account`.** The browser never calls `/rest/v1/profiles`; the Functions do the role check (D17, docs/08 §5.3). The rpc path stays exact for a reason: the publishable key reaches every exposed table, so a `/rest/v1/*` rewrite would open them all to same-origin script; `src/app/api/auth.ts` must expose `rpc('delete_my_account')` and no other `.rpc()` or `.from()` (lint rule, proposal for Tam/Rhea). The UI learns whether to show the "Agents" link from `GET /api/agents/list` (403 for everyone but the owner). Any rewrite beyond these two needs T1-T10 again and an owner decision.
 - **Bandwidth:** every login call counts as proxied traffic on the Free plan's credits; negligible for one admin plus optional accounts, but watch the Netlify usage page.
 - **Abuse surface:** the rewrite exposes Supabase Auth under our domain, as the public Supabase URL already does. Both Netlify rate-limit rules on Free are spent on Anthropic paths, so Supabase's own limits are the only brake (T7 decides if that is enough).
 - **The residual risk is the same under A and B** (docs/08 §5.4): script already in our origin could write file contents into `user_metadata`. Our side of it is in the layout: all Supabase calls live in `src/app/api/auth.ts`, which is on the console deny list, and the canary (T10).
 
 ### Fallback (path B, ADR 0003): separate CSP for `/account/*` and `/agents/*`
 
-Used only if T5, T7 or T2 fails, or T4 fails with `bad_oauth_state` (docs/11 §3.4). Data pages (`/`, `/clean`, `/dashboard`, `/kit`, `/learn`) and **`/assets/*`** keep exactly `connect-src 'self'` **[VS1]**. Every Supabase-calling screen lives in its own entry: `agents.html` at `/agents/*` and **`account.html` at `/account/*`** (sign-up, log-in, log-out, forgot password, and the three return routes **`/account/callback`**, **`/account/confirm`** and **`/account/reset`** [SA1], which are the same URLs as under path A, so the Supabase allow list and the Google redirect URI are untouched by the switch). Public pages link to `/account` and make no Supabase request; `account.html` never imports the data engine. Google needs nothing in the CSP (top-level navigation).
+Used only if T2, T5, T6 (a shared-cache hit) or T7 (a or b) fails, or T4 fails with `bad_oauth_state` (docs/11 §3.4); or T9 fails and narrowing the rewrite does not fix it. Data pages (`/`, `/clean`, `/dashboard`, `/kit`, `/learn`) and **`/assets/*`** keep exactly `connect-src 'self'` **[VS1]**. Every Supabase-calling screen lives in its own entry: `agents.html` at `/agents/*` and **`account.html` at `/account/*`** (sign-up, log-in, log-out, forgot password, and the three return routes **`/account/callback`**, **`/account/confirm`** and **`/account/reset`** [SA1], which are the same URLs as under path A, so the Supabase allow list and the Google redirect URI are untouched by the switch). Public pages link to `/account` and make no Supabase request; `account.html` never imports the data engine. Google needs nothing in the CSP (top-level navigation).
 
 `/*` cannot carry the CSP any more, because Netlify cannot exclude a path from `/*` **[M]** and a second matching rule would comma-join a second policy **[V]**. So **every path is in exactly one list**, and the SPA fallback shrinks too, because an HTML answer on an unlisted path would have no CSP at all:
 
@@ -424,12 +471,12 @@ Used only if T5, T7 or T2 fails, or T4 fails with `bad_oauth_state` (docs/11 §3
 
 # ---- /auth/v1/* keeps its Cache-Control: no-store rule (it is in neither list) ------
 # ---- The proxy is gone in path B: the browser (account.html, agents.html only) calls
-#      https://<ref>.supabase.co directly, so DELETE redirect rules 1, 1b and 1c and the rpc header rule.
+#      https://<ref>.supabase.co directly, so DELETE redirect rules 1, 1a and 1b and the rpc header rule. KEEP rule 1c (`/rest/*` -> 404): it is always on [VS2], and in path B it keeps `/rest/*` a real 404 too.
 #      account deletion then needs no rewrite: rpc('delete_my_account') is called directly from account.html
 #      (docs/11 §6.3), which the ACCOUNT CSP already allows. ---------------------------------------------
 
 # ---- Redirects: order  /auth/v1/*  >  /api/*  >  /agents, /account  >  explicit public routes ----
-# /api/* exactly as in path A (the /auth/v1/* and /rest/* rules are not carried over), then:
+# /rest/* -> 404 (rule 1c) and /api/* exactly as in path A (the /auth/v1/* proxy rules, 1 and 1a, and rule 1b are not carried over), then:
 [[redirects]]
   from = "/agents/*"
   to = "/agents.html"
@@ -602,10 +649,10 @@ The service worker source (`src/sw/`, name set by PW1) is on the console deny li
 
 - Static Vite build + Functions under `/api/*`, plus a same-site `/auth/v1/*` rewrite to Supabase if T1-T10 pass (path A) and, **optionally**, one exact-path rewrite `/rest/v1/rpc/delete_my_account` for account deletion if T12 passes and the owner accepts it (never `/rest/v1/*`). No server-side data processing.
 - **R7:** only `/api/*` and `/auth/v1/*` leave Netlify, plus the one optional exact path above; `connect-src 'self'` on every page and `/assets/*`; the browser calls no other `/rest/v1` path **[VS1, SA1]**.
-- **Path switch:** T2, T5, T7, or T4 with `bad_oauth_state`, means path B. The account URLs (`/account/callback`, `/account/confirm`, `/account/reset`) are the same in A and B.
+- **Path switch:** T2, T5, T6 (a shared-cache hit), T7 (a or b), or T4 with `bad_oauth_state`, means path B; T9 (proxied HTML) means narrow the rewrite first, then path B [VS2]. The account URLs (`/account/callback`, `/account/confirm`, `/account/reset`) are the same in A and B.
 - Netlify Blobs for rate and budget counters, the World Bank cache, agent jobs and proposals. Counters are reserve-then-settle with strong consistency and ETags; store `budget`, keys `insights/<date>` and `agents/<date>` **[VS1]**.
-- **One CSP per route.** Path A: one `/*` rule. Path B (only if T2, T5 or T7 fail): non-overlapping path lists, `/account/*` and `/agents/*` with the Supabase origin, everything else `'self'`, and no catch-all rewrite **[VS1, ADR 0003]**.
-- Redirect order (path A): `/auth/v1/*` (200, force), [optional: `/rest/v1/rpc/delete_my_account` exact (200, force), then `/rest/*` (404)], `/api/*` (404), `/agents`, SPA fallback last. Path B drops the proxy rules and adds `/account/*` after `/agents`, with no catch-all.
+- **One CSP per route.** Path A: one `/*` rule. Path B (only if T2, T5, T6, T7 or T4 `bad_oauth_state` fail): non-overlapping path lists, `/account/*` and `/agents/*` with the Supabase origin, everything else `'self'`, and no catch-all rewrite **[VS1, ADR 0003]**.
+- Redirect order (path A): the nine exact `/auth/v1/<endpoint>` proxy rules (200, force; proposed, recommended) then `/auth/v1/*` (404 guard), [optional: `/rest/v1/rpc/delete_my_account` exact (200, force)], then `/rest/*` (404, **always on**), `/api/*` (404), `/agents`, SPA fallback last. Path B drops the proxy rules (not the `/rest/*` guard) and adds `/account/*` after `/agents`, with no catch-all [VS2].
 - Key names: `ANTHROPIC_INSIGHTS_KEY`, `ANTHROPIC_AGENT_KEY`; `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are never set; Supabase names `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` **[VS1]**.
 - Secrets live only in Netlify env vars (the Google client secret only in the Supabase dashboard). Because Free has no scopes, **the build runs in an empty environment**.
 - Agent prompts are bundled into Functions, never into `dist/` (ADR 0004).

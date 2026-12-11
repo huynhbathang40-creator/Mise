@@ -7,10 +7,14 @@ user-invocable: false
 
 # Web Workers and browser storage
 
-- **One engine worker** owns DuckDB-WASM and SheetJS. Expose an async API (Comlink): `loadFile`,
-  `profile`, `applyRecipe`, `query(sqlName, params)`, `exportKit`. Report progress events.
+- **One engine worker** (`src/engine/worker.ts`) owns DuckDB-WASM and SheetJS (ADR 0002). Typed RPC, not Comlink:
+  request `{v: 1, id, method, params}`, any number of `{id, progress}` messages, then exactly one
+  `{id, ok: true, result}` or `{id, ok: false, error: {code, message, details}}`. Methods: `init`, `inspectFile`,
+  `loadFile`, `profile`, `previewRows` (≤ 200 rows), `checkSchema`, `applyRecipe`, `goToStep`, `aggregate`,
+  `insightFacts`, `buildKit`, `dispose`, `reset`. Closed error list incl. `NEEDS_DATE_ORDER` (D13) and `OUT_OF_MEMORY`.
 - Transfer `ArrayBuffer`s (zero-copy); never post huge row arrays to the UI — post aggregates.
-- Cancel long work with an `AbortSignal`-style message; terminate and re-create the worker on OOM.
+- **No in-place cancel:** cancel = terminate the worker, start a new one, reload the file, replay the saved recipe.
+  Keep only the current and previous step tables; save the recipe to IndexedDB after every step.
 - **IndexedDB** (`idb`): recipes, dashboard specs, settings, last session pointer. Small and durable.
 - **OPFS** (`navigator.storage.getDirectory()`): optional large working copies and DuckDB spill
   (`opfs://`); clear on "Delete my data".

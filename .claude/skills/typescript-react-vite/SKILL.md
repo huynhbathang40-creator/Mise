@@ -8,12 +8,13 @@ user-invocable: false
 # TypeScript + React + Vite (decision D9)
 
 - TypeScript `strict: true`, `noUncheckedIndexedAccess`; ESLint + Prettier; no `any` without a comment.
-- Layout:
-  `src/app/` (routes: `/`, `/clean`, `/dashboard`, `/kit`, `/learn`, owner-only `/agents`) ·
-  `src/engine/` (worker: DuckDB, SheetJS, profiling, recipe compile; no React) ·
-  `src/gen/` (pure emitters: SQL, M, DAX, Tableau, kit) · `src/ui/` (design-system components) ·
-  `src/locales/` · `netlify/functions/` · `tests/`.
-- Worker API via **Comlink** (or typed `postMessage`); transfer `ArrayBuffer`s; never block the UI thread.
+- Layout (ADR 0001): `src/contracts/` (types + zod only) · `src/engine/` (worker: DuckDB, SheetJS, profiling,
+  recipe runner; no React, no network) · `src/gen/` (pure emitters: SQL, M, DAX, Tableau, kit) · `src/insights/` ·
+  `src/charts/` · `src/ui/` (presentational components) · `src/app/` (public routes `/`, `/clean`, `/dashboard`,
+  `/kit`, `/learn`; store; **all network code in `src/app/api/`**, supabase-js only in `auth.ts`) ·
+  `src/agents/` (console UI, own `agents.html` entry, ADR 0003) · `src/locales/` · `netlify/functions/` · `tests/`.
+- Worker API: the typed `{v, id, method, params}` RPC of ADR 0002 (not Comlink); transfer `ArrayBuffer`s; never
+  block the UI thread.
 - State: React state + a small store (Zustand or context); persisted bits (recipes, dashboards,
   settings) in IndexedDB via `idb`.
 - Routing: React Router with lazy routes; the dashboard and kit generators are code-split.

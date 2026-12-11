@@ -39,11 +39,20 @@ Supabase's validation guidelines: check required fields and types, **`exp` in th
 signature before trusting any claim**, never expose service-role tokens to the client, check
 expiry on every request, rotate secrets.
 
-Mise rules (decision D1):
-- `super_admin` lives in **`app_metadata.role`**, which only the service role or the dashboard can set.
-  **Never read roles from `user_metadata`**, because a user can change it from the client with
+Mise rules (D1, D17; docs/08 §5.3; updated 2026-12-11):
+- **The role lives in `public.profiles.role`** (default `user`, RLS: people read only their own row and can never
+  change their role; the owner promotes by SQL or the dashboard). It is **no longer** `app_metadata.role`
+  (superseded by D17), and **never `user_metadata`**, which a user can change from the client with
   `supabase.auth.updateUser({ data })` (Supabase JS reference; not re-read on this date).
-- Pin the algorithm (ES256 for asymmetric keys via JWKS, or HS256 with the legacy secret), never
-  take it from the token header. Reject `alg: none`.
-- Require `aal2` (MFA) for Approve. Recommended; the owner decides.
-- `examples/03` proves all of this with 10 accepted/rejected tokens.
+- Order on every `/api/agents/*` request: bearer token only → verify the JWT (signature first, then `exp`, `nbf`,
+  `iss`, `aud` contains `authenticated`, `role === "authenticated"`, not anonymous) → **pin
+  `sub === AGENTS_OWNER_USER_ID`** → read the caller's own `profiles` row with the caller's token and the
+  publishable key (option A, pending VS2) and require `role === 'super_admin'` → `Origin` check on POSTs.
+  A failed lookup is a **503, fail closed**; a missing row is a 403. Option B (a custom access token hook copying
+  the role into a custom claim such as `user_role`, never the reserved `role`) is the alternative VS2 weighs.
+- No secret / service-role key anywhere (D17); verify with the project's JWKS, never a shared JWT secret.
+- Pin the algorithm (ES256 for Supabase asymmetric keys via JWKS), never take it from the token header.
+  Reject `alg: none` and HS256 swaps.
+- No MFA in v1 (D15): `aal2` is not required; docs/08 §5.6 lists the compensating controls.
+- `examples/03` proves this with 15 tokens and lookups (200 / 401 / 403 / 503); the supabase-auth-engineer's
+  `examples/03` runs the same check with jose against a local Supabase mock.

@@ -24,10 +24,14 @@ Sources:
   **not available to Functions**. Never put secrets there.
 - Limits: keys must match `^[A-Za-z][A-Za-z0-9_]*$`, up to 255 characters; values up to 5,000 characters
   (functions also fall under AWS Lambda environment limits). Reserved read-only names can't be overridden.
-- In a function: `Netlify.env.get('ANTHROPIC_API_KEY')` (runtime global) or `process.env`.
-- Mise secrets (UI only): `ANTHROPIC_API_KEY` (insights), `ANTHROPIC_CONSOLE_API_KEY` (a separate
-  workspace with a spend limit), `GITHUB_TOKEN` (fine-grained PAT), `SUPABASE_URL`,
-  `SUPABASE_JWKS_URL` or `SUPABASE_JWT_SECRET`.
+- In a function: `Netlify.env.get('ANTHROPIC_INSIGHTS_KEY')` (runtime global) or `process.env`.
+- Mise variables (updated 2026-12-11 for D15/D17, docs/08 §5.10): secrets (UI only, marked secret)
+  `ANTHROPIC_INSIGHTS_KEY` (insights) and `ANTHROPIC_AGENT_KEY` (console), two keys in **one** Anthropic
+  workspace with a $10/month limit, and `GITHUB_TOKEN` (fine-grained PAT). Public: `VITE_SUPABASE_URL`,
+  `VITE_SUPABASE_PUBLISHABLE_KEY`. Plain: `AGENTS_OWNER_USER_ID`, `INSIGHTS_DAILY_TOKEN_BUDGET`,
+  `AGENTS_DAILY_TOKEN_BUDGET`, `GITHUB_REPO`, `GITHUB_TOKEN_EXPIRES_AT`. **Never set:** `ANTHROPIC_API_KEY`,
+  `ANTHROPIC_AUTH_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` / any `sb_secret_…`, `SUPABASE_JWT_SECRET` (tokens are
+  checked with the public JWKS).
 
 ## Custom headers
 

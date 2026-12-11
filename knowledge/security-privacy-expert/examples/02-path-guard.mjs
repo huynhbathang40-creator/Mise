@@ -1,4 +1,4 @@
-// Server-side allow/deny path lists for Agent Console proposals (decision D7; OWASP
+// Server-side allow/deny path lists for Agent Console proposals (decision D3, ADR 0005, docs/08 §5.8; OWASP
 // "LLM Prompt Injection Prevention": least privilege + human-in-the-loop). Deny wins over allow,
 // paths are normalised BEFORE matching, and anything odd is rejected rather than "fixed".
 // Run: node knowledge/security-privacy-expert/examples/02-path-guard.mjs
@@ -14,6 +14,15 @@ export const DENY = [
   'netlify/**', 'netlify.toml',         // Functions (incl. the Approve gate), headers/CSP
   '.github/**', 'package.json', 'package-lock.json', 'scripts/**', 'vite.config.*',
   '**/.env*', '**/*.pem', '.git/**', '**/node_modules/**',
+  // added 2026-12-11 (VS1, ADR 0005):
+  'src/contracts/**',                   // G4: payload schema shared by browser and Function
+  'src/insights/payload/**',            // G4: PII masking and small-cell suppression
+  'src/app/api/**',                     // G4: the only fetch() code, incl. the Supabase client (D17)
+  'src/agents/**',                      // console UI could call Approve with the owner's session
+  'src/sw/**',                          // service worker source (path pinned in Phase B)
+  'supabase/**',                        // profiles migration + RLS (D17)
+  '**/_headers', '**/_redirects',       // Netlify control files: a second CSP or a new proxy rule
+  'index.html', 'agents.html',          // HTML entries
 ];
 const opts = { dot: true, nocase: false };
 const allow = picomatch(ALLOW, opts);
@@ -59,12 +68,30 @@ const cases = {
   'netlify/functions/agents-approve.mts': false,   // the gate cannot edit itself
   'public/sw.js': false,                           // not on the allow list
   'package.json': false,
+  // VS1 / ADR 0005 additions (the docs/08 §5.8 check list)
+  'src/contracts/x.ts': false,
+  'src/Contracts/x.ts': false,                     // case trick
+  'src/insights/payload/mask-pii.ts': false,
+  'src/app/api/insights.ts': false,
+  'src/app/API/auth/callback.ts': false,
+  'src/agents/Console.tsx': false,
+  'src/sw/sw.ts': false,
+  'supabase/migrations/0001_profiles.sql': false,
+  'src/_headers': false,
+  'docs/_redirects': false,
+  'index.html': false,                             // also not on the allow list
+  'src/insights/templates/vi.ts': true,
+  'src/app/routes/clean.tsx': true,
+  'tests/e2e/login.spec.ts': true,
   'scripts/postinstall.sh': false,                 // not on the allow list
   'src/café.ts': false,                      // NFD form
 };
 const results = Object.entries(cases).map(([p, want]) => ({ p, want, got: checkPath(p) }));
 const wrong = results.filter((r) => r.got.ok !== r.want);
 const proposal = checkProposal([{ path: 'src/a.ts' }, { path: '.claude/skills/x/SKILL.md' }]);
-const pass = wrong.length === 0 && proposal.ok === false;
-console.log(JSON.stringify({ wrong, rejected: results.filter((r) => !r.got.ok).map((r) => `${r.p} -> ${r.got.why}`), proposalOk: proposal.ok, pass }, null, 2));
+const mustBeDenied = ['src/contracts/x.ts', 'src/Contracts/x.ts', 'src/insights/payload/mask-pii.ts', 'src/app/api/insights.ts',
+  'src/app/API/auth/callback.ts', 'src/agents/Console.tsx', 'src/sw/sw.ts', 'src/_headers', 'docs/_redirects'];
+const wrongReason = mustBeDenied.filter((p) => checkPath(p).why !== 'denied');
+const pass = wrong.length === 0 && wrongReason.length === 0 && proposal.ok === false;
+console.log(JSON.stringify({ wrong, wrongReason, rejected: results.filter((r) => !r.got.ok).map((r) => `${r.p} -> ${r.got.why}`), proposalOk: proposal.ok, pass }, null, 2));
 if (!pass) process.exit(1);

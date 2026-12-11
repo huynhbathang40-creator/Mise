@@ -1,6 +1,6 @@
 ---
 name: power-query-m
-description: "Generate correct Power Query M from Mise recipes: one let...in query, culture-aware types, identifier quoting."
+description: "Generate correct Power Query M from Mise recipes: one let...in query, culture-free parsing that matches DuckDB, identifier quoting."
 when_to_use: "Use when emitting or reviewing Power Query M (recipe export, Starter Kit recipe.pq)."
 user-invocable: false
 ---
@@ -13,9 +13,15 @@ Reference: https://learn.microsoft.com/en-us/powerquery-m/ · mapping table in `
   parameter: `FilePath = "C:\data\sales.csv",`.
 - Source: `Csv.Document(File.Contents(FilePath), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv])`
   then `Table.PromoteHeaders(..., [PromoteAllScalars=true])`; Excel: `Excel.Workbook(File.Contents(FilePath), null, true){[Item="Sheet1",Kind="Sheet"]}[Data]`.
-- Core mappings: `trim` → `Table.TransformColumns(prev, {{"C", Text.Trim, type text}})`;
+- Core mappings: `trim` → `MiseTrim` = `Text.Trim(_, TRIM_CHARS)` with the 25-character list from the recipe
+  (ADR 0007), **never** the default `Text.Trim`;
   `nullify_tokens` → `Table.ReplaceValue(prev, "N/A", null, Replacer.ReplaceValue, {"C"})`;
-  dates/decimal comma → `Table.TransformColumnTypes(prev, {{"C", type date}}, "vi-VN")` (culture);
+  `parse_date` → one `Date.FromText` try per recipe format, in the recipe's order (the day/month order comes
+  from `day_month_order`, **never from a culture shortcut**, D13); `cast` → strip by the recorded
+  `number_format` with the strict grammar, then parse culture-free; integer only behind the
+  every-value-is-whole check (D14). **No culture argument for these columns** (ADR 0007).
+  `Text.Trim` with a character list, `Date.FromText` options and `Int64.From`/`Number.From` rounding and culture
+  are **not yet verified** on Microsoft Learn (blocked; `knowledge/bi-expert/docs/m-functions-to-verify.md`, BI1);
   `dedupe` → `Table.Distinct(prev[, {"Key"}])`; `standardize_case` → `Text.Upper`;
   median fill → `List.Median(List.RemoveNulls(prev[C]))` + `Table.ReplaceValue`;
   IQR cap → `List.Percentile(vals, 0.25, [PercentileMode=PercentileMode.ExcelInc])` (option name verified on Microsoft Learn; `ExcelInc` is the default and matches DuckDB `quantile_cont`, see `knowledge/bi-expert/`).

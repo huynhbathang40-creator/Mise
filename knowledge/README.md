@@ -12,20 +12,25 @@ knowledge/_harness/   shared test runner: node_modules, a static server, a DuckD
 
 All notes were retrieved on **2026-12-10**, except `supabase-auth-engineer`'s (**2026-12-11**; supabase.com and
 developers.google.com were blocked from that session, so two of its notes are marked NOT FETCHED and must be
-re-checked against the official pages). Only the `meta-agent` edits this folder (it is on the Agent
+re-checked against the official pages). On 2026-12-11 (MA2) notes were updated for D12-D19 and ADRs 0001-0007;
+`learn.microsoft.com` and `duckdb.org` were blocked, so `bi-expert/docs/m-functions-to-verify.md` is NOT FETCHED and
+the new DuckDB section in `data-profiling-engineer/docs/duckdb-wasm.md` is backed by a measuring example instead. Only the `meta-agent` edits this folder (it is on the Agent
 Console's deny list, like `.claude/`).
 
 ## Run the examples
 
 ```bash
-cd knowledge/_harness && npm ci && cd ../..
-node knowledge/_harness/run-all.cjs            # all 47 examples, about a minute
+node knowledge/_harness/setup.cjs              # once per clone: npm ci, Playwright Chromium, Python deps into _harness/.pydeps
+node knowledge/_harness/run-all.cjs            # all 48 examples, about a minute
 node knowledge/_harness/run-all.cjs qa-engineer  # one agent
 (cd knowledge && node_modules/.bin/tsc -p .)   # typecheck the TypeScript examples
 ```
 
-Needs Node 22, Playwright with Chromium, and Python 3 with PyYAML. `knowledge/node_modules` is a
-symlink to `_harness/node_modules`. Nothing calls a paid API: the Claude and GitHub examples use local
+Needs Node 22 and Python 3 with pip; nothing is installed globally. `setup.cjs` installs the npm packages
+from the lockfile, Playwright's Chromium, and the Python packages in `_harness/requirements.txt` (duckdb,
+PyYAML) into the git-ignored `_harness/.pydeps`, which `run-all.cjs` puts on `PYTHONPATH`. `run-all.cjs` also
+creates the git-ignored symlink `knowledge/node_modules` → `_harness/node_modules` when it is missing, so examples
+under `knowledge/<agent>/examples/` resolve packages such as `picomatch` and `zod` from a fresh clone. Nothing calls a paid API: the Claude and GitHub examples use local
 mock servers, and the World Bank examples use saved responses.
 
 ## Index
@@ -34,14 +39,14 @@ mock servers, and the World Bank examples use saved responses.
 |---|---|---|
 | orchestrator | Claude Code subagents (parallel runs, limits, fresh context) | handoff parser, parallel wave planner, commit-message check |
 | meta-agent | Claude Code subagents + skills (frontmatter, preloading, silent failures) | team linter run on the real `.claude/`, linter catches 8 planted mistakes, a model agent + skill |
-| software-architect | Nygard's ADR format; Mise module boundaries (TypeScript API) | boundary checker (engine can't reach the network), ADR linter with a worked ADR chain |
-| data-profiling-engineer | DuckDB-WASM, SheetJS | profile a messy CSV, XLSX → DuckDB, recipe replay |
+| software-architect | Nygard's ADR format; Mise module boundaries per ADR 0001 (TypeScript API) | boundary checker (contracts, engine, gen, insights, ui, app/api, agents, Functions), ADR linter with a worked ADR chain (skips README.md; the real `docs/adr` lints clean) |
+| data-profiling-engineer | DuckDB-WASM, SheetJS; measured parity gotchas | profile a messy CSV, XLSX → DuckDB, recipe replay (ADR 0007 shape), engine gotchas (quantile on DOUBLE, DECIMAL via Arrow, trim set, TRY_CAST, date lists) |
 | dataviz-designer | Apache ECharts handbook/API | modular ECharts with aria, auto-pick rules, DuckDB cross-filter |
-| bi-expert | Microsoft DAX and Power Query M references; Tableau calculated fields | DAX with expected values, IQR fences = Power Query, Tableau fields |
+| bi-expert | Microsoft DAX and Power Query M references; Tableau calculated fields; open M/DAX questions (NOT FETCHED) | DAX with expected values, IQR fences = Power Query, Tableau fields |
 | insight-writer | MDN Intl.NumberFormat/DateTimeFormat; Claude structured outputs | placeholder + no-digit validator, en/vi formatting, Show-your-work SQL in DuckDB |
 | worldbank-api-integrator | World Bank Indicators API v2 | all pages → CSV, cached proxy Function, pivot wide in DuckDB |
 | pwa-mobile-expert | MDN + web.dev: manifest, installability, service workers, iOS/Android install | manifest check, offline shell on Pixel 7, install-UX decision |
-| security-privacy-expert | OWASP CSP + LLM prompt injection; GitHub fine-grained PAT; Supabase JWT | strict CSP still runs DuckDB and blocks exfiltration, path guard, super_admin JWT check |
+| security-privacy-expert | OWASP CSP + LLM prompt injection; GitHub fine-grained PAT; Supabase JWT | strict CSP still runs DuckDB and blocks exfiltration, path guard (full docs/08 §5.8 deny list), JWT + owner pin + `profiles.role` check (401/403/503) |
 | agent-console-engineer | Claude API (Messages, models, streaming, tools, caching); GitHub Git Data API | atomic Approve commit with race handling, streamed chat + tool + cache with the real SDK, agents index |
 | netlify-engineer | Netlify Functions, limits, env vars, headers, Blobs, rate limits | job store with ETags on a real Blobs server, Function config + headers, netlify.toml check |
 | frontend-engineer | Vite env and modes; MDN postMessage + transferables | worker RPC with transfer, real Vite build proves secrets stay out of the bundle |
@@ -67,7 +72,11 @@ mock servers, and the World Bank examples use saved responses.
   alias `typescript-api`.
 - Claude Code silently ignores unknown frontmatter fields and missing preloaded skills: the
   meta-agent's linter catches both.
-- Agent Console deny list now also covers `CLAUDE.md`, `knowledge/**` and `docs/decisions.md`.
+- Agent Console deny list now also covers `CLAUDE.md`, `knowledge/**`, `docs/decisions.md` and (VS1, ADR 0005)
+  `src/contracts/**`, `src/insights/payload/**`, `src/app/api/**`, `src/agents/**`, `src/sw/**`, `supabase/**`,
+  `**/_headers`, `**/_redirects`, `index.html`, `agents.html`.
+- DuckDB (example 04): `quantile_cont` on DECIMAL rounds the quartile; `trim(x)` keeps tab/LF/CR and 5 more white-space
+  characters; `TRY_CAST('2.5' AS BIGINT)` is 3; `try_strptime` with a list returns the first match.
 - supabase-js 2.120.0: the default `flowType` is `'implicit'` (set `'pkce'`), and `auth.getClaims()` checks only the
   signature and `exp`, **not `iss` or `aud`**. Check those yourself. `signOut()` defaults to the `global` scope.
 - Postgres RLS (PGlite): a guard trigger on `profiles.role` does not stop a `security definer` function, which runs

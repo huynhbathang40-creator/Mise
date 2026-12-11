@@ -1,0 +1,5 @@
+# Python packages for the worked examples, installed into knowledge/_harness/.pydeps (never globally):
+#   python3 -m pip install --target knowledge/_harness/.pydeps -r knowledge/_harness/requirements.txt
+# run-all.cjs puts .pydeps on PYTHONPATH. Versions as run on 2026-12-11.
+duckdb==2.0.1      # bi-expert/examples/02 (DuckDB quantile_cont vs Power Query List.Percentile)
+PyYAML==6.0.4      # meta-agent linter (01_lint_team.py and the examples that import it)

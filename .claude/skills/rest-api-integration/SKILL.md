@@ -17,7 +17,9 @@ World Bank Indicators API v2 — free, **no key** (`docs/10`):
 - **Whitelisted sample ids only** (asean-economy, vietnam-population, internet-mobile, co2-gdp);
   never forward arbitrary URLs (no open proxy).
 - Follow `pages`, flatten to CSV `country,iso3,indicator,year,value`, return `text/csv` (< 6 MB).
-- Cache: Netlify Blobs `wb-cache/{sample}` 24 h + `Cache-Control: public, max-age=86400`.
+- Cache: Netlify Blobs store `wb-cache` (store names cannot contain `/`), key `{sample}`, 24 h +
+  `Cache-Control: public, max-age=86400`. The service worker may also keep these responses offline: the only
+  `/api/*` cache exception (D16).
 - Timeouts (10 s per request), 2 retries with backoff on 5xx/network, then serve stale cache.
 - Validate responses with zod; log failures without user data.
 - Attribution everywhere: "Source: World Bank, World Development Indicators, CC BY 4.0".

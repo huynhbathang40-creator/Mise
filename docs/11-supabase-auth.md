@@ -1,10 +1,18 @@
 # 11: Supabase Auth: optional accounts, `profiles` role, and the console role check
 
-Task **SA1** (Wave 2), owner: `supabase-auth-engineer` (Tam). Status: **proposal for review** by
-`security-privacy-expert` (VS2 settles the role check, §4), `qa-engineer` (QA1 owns §7) and `software-architect`
-(ADR 0008). Date: 2026-12-11. [decisions.md](decisions.md) overrides this file (D15, D17 above all).
+Task **SA1** (Wave 2), owner: `supabase-auth-engineer` (Tam). Status: **§4 (the role check) is settled** by
+`security-privacy-expert` in VS2 ([08 §5.3](08-agent-console-security.md)) and recorded in
+[decisions.md](decisions.md); §6 (account deletion) is **approved with conditions** (08 §5.15). The rest is a
+proposal for review by `qa-engineer` (QA1 owns §7) and `software-architect` (ADR 0008). Date: 2026-12-11
+(updated after VS2 and D19). [decisions.md](decisions.md) overrides this file (D15, D17, D19 above all).
 
-Inputs: D15, D17; [build-plan.md](build-plan.md); [08 §5.2–5.6, §5.10](08-agent-console-security.md);
+**Scope set by D19 (owner-confirmed):** only the Agent Console Functions (`/api/agents/*`) require a Supabase
+login and `super_admin`. `/api/insights` and `/api/worldbank` **stay anonymous** (per-IP rate limits and the daily
+Blobs budgets, D15); they run none of §4, ignore an `Authorization` header if one arrives and never log it, and
+the browser wrapper never attaches the Supabase token to them (08 §5.13). **Supabase stores account data only:**
+`auth.users` and `public.profiles`. Never files, datasets, rows, recipes, dashboards or insights.
+
+Inputs: D15, D17, D19; [build-plan.md](build-plan.md); [08 §5.2–5.6, §5.10, §5.13, §5.15](08-agent-console-security.md);
 [ADR 0003](adr/0003-agents-entry-and-csp.md); [ux/02-optional-accounts.md](ux/02-optional-accounts.md);
 [ux/copy-en-vi.md §5](ux/copy-en-vi.md); [06 "Supabase Auth on public pages"](06-pwa-installability.md);
 `knowledge/supabase-auth-engineer/` (all notes and examples).
@@ -20,7 +28,7 @@ label:
 
 | Label | Meaning |
 |---|---|
-| **[run]** | Proven today by a test that runs and passes: knowledge examples 01–03 (PGlite = real Postgres 17; `jose` + supabase-js against a local mock project), or the SA1 scratch test for §6 (13 checks, 3 planted mistakes caught) |
+| **[run]** | Proven today by a test that runs and passes: knowledge examples 01–03 (PGlite = real Postgres 17; `jose` + supabase-js against a local mock project), or the SA1 scratch test for §6 (15 checks incl. 3 planted mistakes caught; re-run after adding `volatile`) |
 | **[pkg]** | Read today in the official `@supabase/supabase-js` / `@supabase/auth-js` **2.120.0** package (JSDoc, types, code) |
 | **[unverified]** | From memory of Supabase / Google docs. **Do not rely on it** until the linked page is fetched or a test on a real (development) project confirms it. QA1/owner checks are listed in §7 and §8 |
 
@@ -31,7 +39,7 @@ label:
 ### 1.1 The contract
 
 - One row per `auth.users` row: `id`, `role` (`'user'` default, or `'super_admin'`), `created_at`, `updated_at`.
-  **Nothing else.** No email copy, no name, no avatar, no user data (D17: Supabase holds accounts only).
+  **Nothing else.** No email copy, no name, no avatar, no user data (D19: Supabase holds account data only).
 - **Read:** a signed-in person reads only their own row. **Write:** nobody through the API. No insert, update or
   delete grant or policy for `anon` or `authenticated`.
 - **Role:** always `'user'` at sign-up. The sign-up trigger inserts only `id` and **never reads
@@ -46,8 +54,8 @@ Four locks, each enough on its own (matches 08 §5.2):
 4. guard trigger: a role change by anyone but `postgres`/`supabase_admin` raises `42501`, even if a later
    migration grants UPDATE by mistake [run, ex. 01 plants that mistake].
 
-Plus, in the Functions: the role is read from this table (or a claim copied from it, §4) and `sub` must equal
-`AGENTS_OWNER_USER_ID`.
+Plus, in the Functions: the role is read from this table (the caller's own row under RLS, option A, settled in
+§4) and `sub` must equal `AGENTS_OWNER_USER_ID`.
 
 ### 1.2 Proposed `supabase/migrations/0001_profiles.sql`
 
@@ -115,13 +123,14 @@ create trigger on_auth_user_created
 ```
 
 Review notes:
-- `handle_new_user` is the **only** `security definer` function in v1 (plus `delete_my_account` if O2 is accepted,
-  §6). The guard trigger does **not** protect against a bad definer function (inside it `current_user` is
+- `handle_new_user` is the **only** `security definer` function in v1 (plus `delete_my_account` if the owner
+  accepts Q3, §6). The guard trigger does **not** protect against a bad definer function (inside it `current_user` is
   `postgres`) [run: the mutation "trigger copies `raw_user_meta_data->>'role'`" produced `super_admin` profiles].
   Every future definer function needs a line-by-line review by Vera.
 - If the trigger fails, the `auth.users` insert fails too, so sign-up shows a generic database error rather than
   creating a user without a profile [unverified: Supabase's wording]. That is the safe direction.
-- Option B (§4) would add `0002_custom_access_token_hook.sql` (= knowledge `sql/002`). Not proposed for v1.
+- **No custom access token hook in v1** (VS2 rejected option B, §4.2). Knowledge `sql/002` stays a tested
+  reference only; it is not a migration.
 - **Still to confirm on a real development project** (08 §5.2 asked; [unverified]): that triggers on `auth.users`
   are allowed on hosted Supabase today; that GoTrue's insert fires the trigger; that the SQL editor and Table
   editor run as `postgres` or `supabase_admin`; that the default grants are as assumed. Owner runs the checks in
@@ -141,8 +150,9 @@ update public.profiles set role = 'super_admin' where id = '<your uuid>';
 select p.id, u.email, p.role from public.profiles p join auth.users u on u.id = p.id where p.role <> 'user';
 ```
 
-Then set Netlify env var `AGENTS_OWNER_USER_ID` to the same uuid (§4). Demotion is the same `update` with
-`'user'`. With option A it takes effect on the next request; with option B only after the next token refresh.
+Then set Netlify env var `AGENTS_OWNER_USER_ID` to the same uuid (§4). Until it is set (or if it is not a
+UUID), every console Function answers **503** for everyone (fail closed). Demotion is the same `update` with
+`'user'`; with option A (settled) it takes effect on the next request.
 
 ---
 
@@ -166,12 +176,12 @@ createClient(baseUrl, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, {
 - **Never send `options.data` in `signUp` or `data` in `updateUser`.** Lint rule + unit test on the wrapper
   (08 §5.4 control 2). Nothing in Mise reads metadata, and it is a place a hostile script could stash file content.
 
-### 2.2 Routes (proposal: take the UX names)
+### 2.2 Routes (settled in VS2, 08 §5.5)
 
-Wren's spec uses `/account/callback`, `/account/confirm`, `/account/reset`. docs/06 and 08 use `/auth/callback`
-as a placeholder. **Proposal: `/account/*` everywhere.** It works unchanged under ADR 0003 path A and path B
-(`account.html`), it keeps app routes out of the `/auth/v1/*` proxy prefix, and the allow list (§3.3) is then the
-same in both paths. Routing to align: PW1 (`navigateFallbackDenylist`), 08 §5.5, frontend.
+The account routes are **`/account/callback`, `/account/confirm` and `/account/reset`** (Wren's names), the
+same under ADR 0003 path A and path B (`account.html`). They keep app routes out of the `/auth/v1/*` proxy prefix,
+and they are the only three entries on the redirect allow list (§3.3) in both paths. Routing follows them: PW1
+(`navigateFallbackDenylist` and never-cache rules), 08 §5.5, frontend.
 
 ### 2.3 Flows
 
@@ -217,6 +227,13 @@ its localStorage) [pkg]. It fails when:
    `verifyOtp({ email, token, type: 'email' })` for confirmation, `verifyOtp({ email, token, type: 'recovery' })`
    for reset (fires `PASSWORD_RECOVERY`) [pkg]. Code length (6 by default) and expiry are project settings
    [unverified]; the UI must not hard-code "6".
+4. **The typed code is a password-equivalent for reset** (08 §5.5). Anyone who knows the email and guesses the
+   code gets a session and can set a new password. *Attack path:* script `verifyOtp({ email, token, type:
+   'recovery' })` with every code. Defences, none of them in our code: Supabase's per-IP verify rate limit,
+   which **must survive the `/auth/v1/*` proxy** (limits apply to the real client, not Netlify's egress IPs) and
+   **must ignore a forged `X-Forwarded-For` / `X-Real-IP`** that the client changes on every request (rewrite
+   test T7(a) and T7(b); either failing means path B); OTP expiry ≤ 1 h (§2.5); a longer code (8 digits) if the
+   dashboard allows it [unverified]. QA1 records Supabase's behaviour in **N34** (§7).
 
 This resolves the 08 §5.5 flag for PW1/UX1: email confirmation and reset work in the installed app (code), in
 Safari (link), and on another device (link). Only **Google** still depends on the same browser (§3.5).
@@ -235,8 +252,9 @@ Authentication → Settings; exact labels [unverified])
 | Anonymous sign-ins | **Off** | Functions also reject `is_anonymous` (§4) |
 | Manual identity linking | **Off** | Not needed (§3.4) |
 | Phone, other providers | Off | Only email and Google (D17) |
-| Access-token (JWT) expiry | Keep default 3600 s, or 900 s (Vera) | Shorter = shorter window for a signed-out or stolen token (§4.5); more refreshes |
-| Email OTP expiry | 3600 s or less [unverified default] | Links "expire after a short time" (copy) |
+| Access-token (JWT) expiry | **900 s** (recommended by VS2, 08 §5.3; still the owner's call, Q6) | Shortens the read-only window for a signed-out token (§4.5) and any stolen-token window; costs a refresh every 15 min while the app is open |
+| Email OTP expiry | 3600 s or less [unverified default] | Links "expire after a short time" (copy); also bounds code guessing (§2.4 item 4) |
+| Email OTP length | Longest the dashboard allows (8 if offered) [unverified setting] | Fewer guesses succeed within the rate limit (N34) |
 | Allow new users to sign up | On, unless the owner picks UX O1 option B | O1 is open in ux/02 |
 
 ---
