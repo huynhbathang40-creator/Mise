@@ -7,6 +7,9 @@
 // deny lists, which live only in `netlify/functions/_lib/paths.ts` (ADR 0005), and screening (`_lib/screen.ts`).
 import { z } from 'zod';
 
+// The /agents CSP enforces Trusted Types; zod's JIT probe (`new Function`) would be refused there (QA F10).
+z.config({ jitless: true });
+
 export const PROPOSAL_MAX_FILES = 20;
 export const PROPOSAL_MAX_BYTES = 200 * 1024;
 

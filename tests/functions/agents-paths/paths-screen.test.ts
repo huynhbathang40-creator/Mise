@@ -99,6 +99,28 @@ describe('screening (AC1.5)', () => {
 
   it('a relative static-style import() is fine', () => {
     expect(screenFile('src/app/x.ts', "const m = await import('./y.ts');").blocked).toEqual([]);
+    expect(screenFile('tests/x.test.ts', 'const m = await import("../src/y.ts" );').blocked).toEqual([]);
+  });
+
+  it('R3 (docs/08): blocks import() whose argument is not a plain string literal', () => {
+    const dyn = [
+      "const m = await import('../api/' + x);",
+      "const m = await import('./api/'+x);",
+      'const m = await import(x);',
+      'const m = await import( name );',
+      'const m = await import(`./api/${x}`);',
+      'const m = await import(`./y.ts`);',
+      "const m = await import('./a' /* c */ + x);",
+      "const m = await import('./\\x61pi/agents.ts');",
+      'const m = await import(',
+      "const m = await import(['./y.ts'][0]);",
+    ];
+    for (const src of dyn) {
+      for (const path of ['src/app/x.ts', 'src/ui/x.tsx', 'tests/x.test.mjs']) {
+        expect(blockedRules(path, src), `${path}: ${src}`).toContain('dynamic_code');
+      }
+    }
+    expect(screenFile('docs/x.md', "import('../api/' + x)").flags.map((f) => f.rule)).toContain('dynamic_code');
   });
 
   it('CN40: the review zone (docs, locales) flags instead of blocking', () => {

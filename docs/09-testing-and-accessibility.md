@@ -401,3 +401,34 @@ worked; the wasm is 34 MB, served `application/wasm`. Not tried (not available h
 storage quota, an SW update while an old SW streams the wasm. Remaining hypotheses: the cached 34 MB Response being evicted or
 truncated under storage pressure on a phone, or a new SW calling `skipWaiting` + `clientsClaim` while the page streams the
 wasm. Next step is a Pixel/iPhone run against a deploy.
+
+## Release sign-off run, 2026-12-11 (qa-engineer, after fixes F1 to F6)
+
+Commands: typecheck, lint, check:boundaries (all clean); `npx vitest run` 56 files, 819 passed, 1 skipped (one earlier run
+had 2 transient failures while netlify-engineer and agent-console-engineer were editing; re-run clean); `npm run build`;
+`npx playwright test --trace off` on iPhone 14, Pixel 7 and desktop: **152 passed, 0 failed, 1 skipped** (44 px check, desktop).
+One earlier full run had two `flow.spec.ts` timeouts under load; both pass alone and in the next full run (not reproduced).
+
+| ID | Status |
+|---|---|
+| F1 phone dashboard overflow | fixed (E2E + axe pass) |
+| F2 `_mise_row` in preview | fixed |
+| F3 Approve result vanishes | fixed |
+| F4 EN/VI label-in-name | fixed |
+| F5 VI date sheet contrast | fixed |
+| F6 offline file open | fixed (offline test + bundle selection test pass) |
+| F7 first-load wasm abort | **open**: not reproduced here; needs a real iPhone and Pixel against a deploy |
+| F9 header links | resolved: header now has How it works and Resources (test updated) |
+| F10 (new, low) | zod 4 JIT probe `Function('')` logs a Trusted Types console error on `/agents`; caught, console renders. Fix: `z.config({ jitless: true })` (frontend-engineer) |
+
+New test R2 `tests/e2e/agents-csp.spec.ts`: injects the `/agents*` block of `dist/_headers` (including
+`require-trusted-types-for 'script'; trusted-types 'none'`) on the document response; the console renders, no
+`securitypolicyviolation`, no page errors; the F10 message is tolerated by exact match and annotated.
+
+Owner must check manually (not automatable here):
+1. Real iPhone (Safari) and Android (Chrome): install, offline open of a file, first-load wasm (F7), VoiceOver/TalkBack.
+2. WebKit: no WebKit is installed here, so iPhone 14 runs as Chromium; Safari-only bugs are uncovered.
+3. Power BI Desktop and Tableau Public: open a Starter Kit for 3 fixtures and compare to README values
+   (`cross-tool-verification`, record in `docs/verification/<date>.md`).
+4. First deploy: run `scripts/check-headers.sh` against the live site (CSP per route, Supabase origin in connect-src).
+5. Vietnamese copy review (D4) if copy changed.

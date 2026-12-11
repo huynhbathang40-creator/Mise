@@ -11,6 +11,7 @@
 //   * EXACTLY ONE Content-Security-Policy per route: the CSP rules below never overlap. The baseline rule `/*` sets only
 //     headers that no other rule sets, so nothing is ever comma-joined.
 //   * `connect-src 'self'` on every public route and on /assets/*; the Supabase origin only on /account* and /agents*.
+//   * Public pages are `/x*` rules too, so `/clean/` is covered by the same single rule.
 //   * `/agents*` and `/account*` are one rule each: they match the bare path, the `.html` entry and everything below, so
 //     no route depends on whether `/x/*` also matches `/x` (security review M2).
 // Headers apply to files Netlify serves, never to Function responses (each Function sets its own).
@@ -65,7 +66,9 @@ export function buildHeaderRules(origin) {
   const accountConnect = origin === undefined ? "'self'" : `'self' ${origin}`;
   const rules = [{ for: '/*', values: { ...BASELINE } }];
   // PUBLIC: connect-src 'self'
-  for (const p of ['/', '/index.html', '/clean', '/dashboard', '/kit', '/learn', '/how-it-works', '/resources', '/offline.html', '/404.html']) {
+  // One rule per page, written as `/x*` so it matches `/x`, `/x/` and `/x.html` alike: whether Netlify treats the trailing-slash
+  // form as the same path is not documented, and a separate `/x/` rule could then give two CSPs (review R1).
+  for (const p of ['/', '/index.html', '/clean*', '/dashboard*', '/kit*', '/learn*', '/how-it-works*', '/resources*', '/offline.html', '/404.html']) {
     rules.push({ for: p, values: { 'Content-Security-Policy': publicCsp } });
   }
   rules.push({ for: '/assets/*', values: { 'Content-Security-Policy': publicCsp, 'Cache-Control': 'public, max-age=31536000, immutable' } });

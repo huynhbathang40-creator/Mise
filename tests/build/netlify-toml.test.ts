@@ -14,8 +14,8 @@ const ORIGIN = 'https://abcdefghijklmnopqrst.supabase.co';
 // The headers are not in netlify.toml any more: scripts/gen-headers.mjs writes dist/_headers from VITE_SUPABASE_URL.
 const HEADERS: HeaderRule[] = buildHeaderRules(ORIGIN);
 const STATIC_ROUTES = ['/samples/sales-messy-demo.csv', '/icons/192.png', '/api-not-found.json', '/zzz-unknown', '/auth/v1/token'];
-const PUBLIC_ROUTES = ['/', '/index.html', '/clean', '/dashboard', '/kit', '/learn', '/how-it-works', '/resources', '/offline.html', '/404.html', '/sw.js', '/registerSW.js', '/manifest.webmanifest', '/assets/index-abc123.js'];
-const ACCOUNT_ROUTES = ['/agents', '/agents/', '/agents/jobs/1', '/agents.html', '/account', '/account/', '/account/log-in', '/account/callback', '/account/confirm', '/account/reset', '/account.html'];
+const PUBLIC_ROUTES = ['/', '/index.html', '/clean', '/clean/', '/dashboard', '/dashboard/', '/kit', '/kit/', '/learn', '/learn/', '/how-it-works', '/how-it-works/', '/resources', '/resources/', '/offline.html', '/404.html', '/sw.js', '/registerSW.js', '/manifest.webmanifest', '/assets/index-abc123.js'];
+const ACCOUNT_ROUTES = ['/agents', '/agents/', '/agents/jobs/1', '/agents.html', '/account', '/account/', '/account/log-in', '/account/log-in/', '/account/callback', '/account/confirm', '/account/reset', '/account.html'];
 const SECRET_HINT = /(KEY|TOKEN|SECRET|PASSWORD)/i;
 const IGNORED_HEADERS = new Set(['accept-ranges', 'age', 'allow', 'alt-svc', 'connection', 'content-encoding', 'content-length', 'content-range', 'date', 'location', 'server', 'set-cookie', 'trailer', 'transfer-encoding', 'upgrade']);
 

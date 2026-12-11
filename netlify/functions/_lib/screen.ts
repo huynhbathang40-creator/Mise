@@ -49,9 +49,12 @@ const RULES: ReadonlyArray<{ rule: string; re: RegExp }> = [
     re: /\bfetch\b|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|new\s+(?:Shared)?Worker\s*\(/,
   },
   { rule: 'indirect_access', re: /\b(?:globalThis|window|self)\s*\[|Reflect\.get\s*\(/ },
+  // import(): only a plain relative string literal closed on the same line is allowed (`import('./y.ts')`).
+  // Anything else blocks: a variable, `'../api/' + x`, a template literal (with or without `${}`), escapes,
+  // or an argument split across lines (fail closed; vera R3).
   {
     rule: 'dynamic_code',
-    re: /\beval\s*\(|new\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*['"`]|\bimport\s*\(\s*(?!['"]\.{1,2}\/)/,
+    re: /\beval\s*\(|new\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*['"`]|\bimport\s*\(\s*(?!(['"])\.{1,2}\/(?:(?!\1)[^\\\r\n$])*\1\s*[,)])/,
   },
   {
     rule: 'supabase_or_session',

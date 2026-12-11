@@ -21,14 +21,14 @@ if [ "$MODE" = B ] && [ -z "$SUPA" ]; then
   exit 2
 fi
 
-PUBLIC="/ /index.html /clean /dashboard /kit /learn /how-it-works /resources /offline.html /manifest.webmanifest /sw.js /registerSW.js /404.html"
+PUBLIC="/ /index.html /clean /clean/ /dashboard /dashboard/ /kit/ /learn/ /how-it-works/ /resources/ /kit /learn /how-it-works /resources /offline.html /manifest.webmanifest /sw.js /registerSW.js /404.html"
 ACCT_ROUTES="/account/callback?code=x /account/confirm?token_hash=x&type=email /account/reset?token_hash=x&type=recovery"
-AGENT_ROUTES="/agents /agents/x /agents/jobs/1 /agents.html"
+AGENT_ROUTES="/agents /agents/ /agents/x /agents/jobs/1 /agents.html"
 if [ "$MODE" = A ]; then
   PUBLIC="$PUBLIC $ACCT_ROUTES $AGENT_ROUTES"
   ACCOUNT=""
 else
-  ACCOUNT="$AGENT_ROUTES /account /account/log-in /account.html $ACCT_ROUTES"
+  ACCOUNT="$AGENT_ROUTES /account /account/ /account/log-in /account/log-in/ /account.html $ACCT_ROUTES"
 fi
 
 fail() { echo "FAIL $*"; FAIL=1; }

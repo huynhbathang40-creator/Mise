@@ -42,16 +42,16 @@ test('footer links open How it works and Resources', async ({ page }) => {
   await expect(page).toHaveURL(/\/resources$/);
 });
 
-test('header nav links work; How it works / Resources are footer-only (finding F9, low)', async ({ page }) => {
+test('header nav links work, including How it works and Resources (F9 resolved)', async ({ page }) => {
   await page.goto('/');
   const header = page.getByRole('banner');
-  for (const [name, url] of [['Clean', /\/clean$/], ['Dashboard', /\/dashboard$/], ['Starter Kit', /\/kit$/], ['Learn', /\/learn$/]] as const) {
+  for (const [name, url] of [
+    ['Clean', /\/clean$/], ['Dashboard', /\/dashboard$/], ['Starter Kit', /\/kit$/], ['Learn', /\/learn$/],
+    ['How it works', /\/how-it-works$/], ['Resources', /\/resources$/],
+  ] as const) {
     await header.getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(url);
   }
-  const direct = await header.getByRole('link', { name: /How it works|Resources/ }).count();
-  test.info().annotations.push({ type: 'finding', description: `header has ${direct} direct How it works/Resources links; footer has both` });
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: /How it works|Resources/ })).toHaveCount(2);
 });
 
 test('Resources lists the GitHub repo, mcp-api.netlify.app and the claude.ai guide, opening in a new tab', async ({ page }) => {

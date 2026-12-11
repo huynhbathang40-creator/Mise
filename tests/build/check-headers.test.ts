@@ -42,8 +42,8 @@ suite('scripts/check-headers.sh against the emulated site', () => {
 
   it('fails when a route gets two CSP policies', async () => {
     const cfg = clone();
-    const csp = cfg.headers!.find((h) => h.for === '/clean')!.values;
-    cfg.headers!.push({ for: '/clean', values: { 'Content-Security-Policy': csp['Content-Security-Policy']! } });
+    const csp = cfg.headers!.find((h) => h.for === '/clean*')!.values;
+    cfg.headers!.push({ for: '/clean*', values: { 'Content-Security-Policy': csp['Content-Security-Policy']! } });
     const r = await run(cfg);
     expect(r.code).toBe(1);
     expect(r.out).toContain('/clean');
@@ -69,7 +69,7 @@ suite('scripts/check-headers.sh against the emulated site', () => {
 
   it('fails when a route has no CSP at all', async () => {
     const cfg = clone();
-    cfg.headers = cfg.headers!.filter((h) => h.for !== '/kit');
+    cfg.headers = cfg.headers!.filter((h) => h.for !== '/kit*');
     const r = await run(cfg);
     expect(r.code).toBe(1);
     expect(r.out).toContain('/kit: 0 CSP headers');

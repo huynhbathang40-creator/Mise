@@ -85,7 +85,8 @@ The owner does these steps once. Nothing in this repo deploys by itself except N
 7. **GitHub token** for the console's Approve: a fine-grained personal access token, this repository only, Permissions:
    Contents read and write, expiry 90 days. Put the expiry date in `GITHUB_TOKEN_EXPIRES_AT` so the console can warn you,
    and rotate it two weeks before. Do not add a ruleset that requires pull requests on `main` (Approve commits straight to `main`).
-8. **After the first deploy**, run `bash scripts/check-headers.sh https://<your-site> B https://<ref>.supabase.co` and
+8. **Before the first deploy**, check that `RATE_LIMIT_SALT` is set (required, 16+ random characters; without it the rate limiter denies and `/api/worldbank` answers 503).
+9. **After the first deploy**, you must run `bash scripts/check-headers.sh https://<your-site> B https://<ref>.supabase.co` and
    fix anything it reports.
 
 ### The Supabase origin is generated, not committed
