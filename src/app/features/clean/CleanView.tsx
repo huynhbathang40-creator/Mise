@@ -40,6 +40,11 @@ export function stepCount(step: RecipeStep): number {
   return 1;
 }
 
+/** English only: "1 columns" -> "1 column", "1 cells" -> "1 cell", "1 rows" -> "1 row". */
+export function fixOnePlural(text: string, locale: string): string {
+  return locale === 'en' ? text.replace(/\b1 (column|cell|row)s\b/g, '1 $1') : text;
+}
+
 export function CleanView() {
   const { t, locale } = useLocale();
   const s = useSession();
@@ -318,14 +323,20 @@ function Preview({ heading }: { heading: React.RefObject<HTMLHeadingElement | nu
             return (
               <li key={r.id}>
                 <p>
-                  {t(`clean.step.${e.op}` as MessageKey, {
-                    n: stepCount(e),
-                    column: 'column' in e ? e.column : '',
-                    type: e.op === 'cast' ? e.to : '',
-                  })}
+                  {fixOnePlural(
+                    t(`clean.step.${e.op}` as MessageKey, {
+                      n: stepCount(e),
+                      column: 'column' in e ? e.column : '',
+                      type: e.op === 'cast' ? e.to : '',
+                    }),
+                    locale,
+                  )}
                 </p>
                 <p className="text-secondary text-footnote">
-                  {t('clean.step.rows', { changed: r.cells_changed, rows: r.rows_after })}
+                  {fixOnePlural(
+                    t('clean.step.rows', { changed: r.cells_changed, rows: r.rows_after }),
+                    locale,
+                  )}
                 </p>
                 {r.null_after > 0 && (
                   <p className="text-footnote">{t('clean.step.nulls', { n: r.null_after })}</p>
