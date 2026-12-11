@@ -1,11 +1,5 @@
-import { PagePlaceholder } from '../../ui/components/PagePlaceholder.tsx';
-import { useLocale } from '../../locales/index.ts';
+import { CleanView } from '../features/clean/CleanView.tsx';
 
 export default function CleanRoute() {
-  const { t } = useLocale();
-  return (
-    <PagePlaceholder title={t('page.clean.title')}>
-      <p className="text-secondary">{t('page.soon')}</p>
-    </PagePlaceholder>
-  );
+  return <CleanView />;
 }

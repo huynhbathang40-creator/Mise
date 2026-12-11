@@ -18,6 +18,8 @@ export interface SiteHeaderProps {
   locale: Locale;
   languages: readonly { code: Locale; short: string; full: string }[];
   onLocaleChange: (next: Locale) => void;
+  /** Extra controls at the end of the bar (account status, settings button). */
+  actions?: ReactNode;
 }
 
 export function SiteHeader(p: SiteHeaderProps) {
@@ -50,6 +52,7 @@ export function SiteHeader(p: SiteHeaderProps) {
           </button>
         ))}
       </div>
+      {p.actions && <div className="site-actions">{p.actions}</div>}
     </header>
   );
 }

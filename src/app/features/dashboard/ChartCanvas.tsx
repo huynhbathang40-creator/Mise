@@ -13,7 +13,15 @@ export interface Pick {
   name: string;
 }
 
-export function ChartCanvas({ option, height, onPick }: { option: EChartsCoreOption; height: number; onPick?: (p: Pick) => void }) {
+export function ChartCanvas({
+  option,
+  height,
+  onPick,
+}: {
+  option: EChartsCoreOption;
+  height: number;
+  onPick?: (p: Pick) => void;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const handle = useRef<ChartHandle | null>(null);
   const latest = useRef({ option, onPick });

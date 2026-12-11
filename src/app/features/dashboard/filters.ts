@@ -21,8 +21,12 @@ export function toggleCategory(f: FilterState, column: string, value: string): F
     const kept = f.categories.length >= 2 ? f.categories.slice(1) : f.categories;
     return { ...f, categories: [...kept, { column, values: [value] }] };
   }
-  const values = existing.values.includes(value) ? existing.values.filter((v) => v !== value) : [...existing.values, value];
-  const categories = f.categories.map((c) => (c.column === column ? { column, values } : c)).filter((c) => c.values.length > 0);
+  const values = existing.values.includes(value)
+    ? existing.values.filter((v) => v !== value)
+    : [...existing.values, value];
+  const categories = f.categories
+    .map((c) => (c.column === column ? { column, values } : c))
+    .filter((c) => c.values.length > 0);
   return { ...f, categories };
 }
 
@@ -33,11 +37,15 @@ export function setDateRange(f: FilterState, from: string | null, to: string | n
 
 export function chipsOf(f: FilterState): Chip[] {
   const chips: Chip[] = [];
-  if (f.date_from !== null || f.date_to !== null) chips.push({ kind: 'date', from: f.date_from, to: f.date_to });
-  for (const c of f.categories) for (const value of c.values) chips.push({ kind: 'category', column: c.column, value });
+  if (f.date_from !== null || f.date_to !== null)
+    chips.push({ kind: 'date', from: f.date_from, to: f.date_to });
+  for (const c of f.categories)
+    for (const value of c.values) chips.push({ kind: 'category', column: c.column, value });
   return chips;
 }
 
 export function removeChip(f: FilterState, chip: Chip): FilterState {
-  return chip.kind === 'date' ? { ...f, date_from: null, date_to: null } : toggleCategory(f, chip.column, chip.value);
+  return chip.kind === 'date'
+    ? { ...f, date_from: null, date_to: null }
+    : toggleCategory(f, chip.column, chip.value);
 }

@@ -47,46 +47,78 @@ function Dashboard({ engine, columns, spec: stored = null, dataKey, onSpec }: Da
     () => ({
       filterCategory: (column, value) => {
         setFilters((f) => toggleCategory(f, column, value));
-        setNotice(t('dash.filter.applied', { label: chipLabel({ kind: 'category', column, value }, t), n: spec.panels.length }));
+        setNotice(
+          t('dash.filter.applied', {
+            label: chipLabel({ kind: 'category', column, value }, t),
+            n: spec.panels.length,
+          }),
+        );
       },
       filterDate: (from, to) => {
         setFilters((f) => setDateRange(f, from, to));
-        setNotice(t('dash.filter.applied', { label: chipLabel({ kind: 'date', from, to }, t), n: spec.panels.length }));
+        setNotice(
+          t('dash.filter.applied', {
+            label: chipLabel({ kind: 'date', from, to }, t),
+            n: spec.panels.length,
+          }),
+        );
       },
     }),
     [spec.panels.length, t],
   );
-  const change = useCallback((f: typeof filters) => {
-    setFilters(f);
-    setNotice(t('dash.filter.removed'));
-  }, [t]);
+  const change = useCallback(
+    (f: typeof filters) => {
+      setFilters(f);
+      setNotice(t('dash.filter.removed'));
+    },
+    [t],
+  );
 
   const slots = [agg.kpis, ...spec.panels.map((p) => agg.panels[p.id])];
   const ready = slots.every((s) => s && s.status !== 'loading');
   const okCharts = spec.panels.filter((p) => agg.panels[p.id]?.status === 'ok').length;
-  const countsOnly = spec.panels.length > 0 && spec.panels.every((p) => ('measure' in p ? p.measure.agg === 'count' : false));
+  const countsOnly =
+    spec.panels.length > 0 &&
+    spec.panels.every((p) => ('measure' in p ? p.measure.agg === 'count' : false));
   const hasDate = spec.filters.date !== null;
 
   return (
     <div className="dash">
-      <h1 id="page-title" tabIndex={-1} data-route-heading>{t('dash.title')}</h1>
-      <p role="status" className="sr-only">{notice || (ready ? t('dash.ready', { n: okCharts }) : '')}</p>
+      <h1 id="page-title" tabIndex={-1} data-route-heading>
+        {t('dash.title')}
+      </h1>
+      <p role="status" className="sr-only">
+        {notice || (ready ? t('dash.ready', { n: okCharts }) : '')}
+      </p>
 
       {countsOnly && <p className="dash-hint">{t('dash.noMeasure')}</p>}
 
       <section aria-labelledby="dash-kpi-h" aria-busy={agg.kpis.status === 'loading'}>
-        <h2 id="dash-kpi-h" className="sr-only">{t('dash.kpi.region')}</h2>
+        <h2 id="dash-kpi-h" className="sr-only">
+          {t('dash.kpi.region')}
+        </h2>
         {agg.kpis.status === 'error' ? (
           <div role="alert" className="dash-error">
             <p>{t('dash.panel.error')}</p>
-            <button type="button" className="btn btn-secondary" onClick={() => agg.retry('kpis')}>{t('dash.panel.retry')}</button>
+            <button type="button" className="btn btn-secondary" onClick={() => agg.retry('kpis')}>
+              {t('dash.panel.retry')}
+            </button>
           </div>
         ) : (
           <ul className="dash-kpis">
             {spec.kpis.map((k) => {
-              const r = agg.kpis.status === 'ok' ? agg.kpis.data.find((x) => x.id === k.id) : undefined;
+              const r =
+                agg.kpis.status === 'ok' ? agg.kpis.data.find((x) => x.id === k.id) : undefined;
               return r ? (
-                <KpiCard key={k.id} label={measureLabel(k.measure, t)} value={r.value} previous={r.previous} hasDate={hasDate} locale={locale} t={t} />
+                <KpiCard
+                  key={k.id}
+                  label={measureLabel(k.measure, t)}
+                  value={r.value}
+                  previous={r.previous}
+                  hasDate={hasDate}
+                  locale={locale}
+                  t={t}
+                />
               ) : (
                 <li key={k.id} className="dash-kpi card dash-skeleton" aria-hidden="true" />
               );
@@ -102,7 +134,15 @@ function Dashboard({ engine, columns, spec: stored = null, dataKey, onSpec }: Da
       ) : (
         <div className="dash-grid">
           {spec.panels.map((p) => (
-            <ChartPanel key={p.id} panel={p} slot={agg.panels[p.id]} actions={actions} onRetry={() => agg.retry(p.id)} locale={locale} t={t} />
+            <ChartPanel
+              key={p.id}
+              panel={p}
+              slot={agg.panels[p.id]}
+              actions={actions}
+              onRetry={() => agg.retry(p.id)}
+              locale={locale}
+              t={t}
+            />
           ))}
         </div>
       )}

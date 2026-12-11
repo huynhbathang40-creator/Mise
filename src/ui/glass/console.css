@@ -1,0 +1,34 @@
+/* Agent Console (/agents): tabs, agent cards, chat bubbles, DiffView. Owner-only screen; same tokens. */
+[role="tablist"] { display: flex; gap: var(--space-1); padding: var(--space-2) var(--space-4); overflow-x: auto; }
+[role="tablist"] > .tab { flex-direction: row; min-height: var(--target); padding: var(--space-1) var(--space-4); font-size: var(--text-subhead); white-space: nowrap; border-radius: var(--radius-pill); color: var(--text); }
+[role="tablist"] > .tab[aria-selected="true"] { background: var(--accent); color: var(--on-accent); font-weight: var(--weight-semibold); }
+[role="tabpanel"] { padding: var(--space-4); max-width: 64rem; margin-inline: auto; }
+
+.agent-list { display: grid; grid-template-columns: 1fr; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
+@media (min-width: 768px) { .agent-list { grid-template-columns: 1fr 1fr; } }
+.agent-list > li { min-width: 0; }
+.agent-list h2 { font-size: var(--text-title3); }
+.agent-list details ul { padding-inline-start: var(--space-5); font-size: var(--text-footnote); }
+.agent-list summary { display: flex; align-items: center; min-height: var(--target); color: var(--accent); }
+
+/* Chat: bubbles are <li class="card">. Add data-who="you|agent" (Otto) to get side + tint; without it all bubbles are neutral cards. */
+.chat-thread { display: grid; gap: var(--space-3); list-style: none; margin: 0 0 var(--space-4); padding: 0; }
+.chat-thread > li { max-width: 46rem; min-width: 0; border-radius: var(--radius-lg); overflow-wrap: anywhere; }
+.chat-thread > li > p { margin-bottom: var(--space-2); }
+.chat-thread > li[data-who="you"] { justify-self: end; background: var(--surface-2); border-end-end-radius: var(--radius-sm); }
+.chat-thread > li[data-who="agent"] { justify-self: start; border-end-start-radius: var(--radius-sm); }
+.chat-thread details summary { display: flex; align-items: center; min-height: var(--target); }
+.textarea { min-height: 6rem; resize: vertical; }
+
+/* DiffView: <pre class="diff"> of <span class="diff-add|diff-del|diff-same"> lines. +/- prefix is in the text, so colour is never the only signal.
+   Wraps on phones (pre-wrap) and keeps the line-number gutter in the monospace flow. */
+.diff { display: block; margin: var(--space-2) 0; padding: var(--space-2) 0; overflow-x: auto; background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--separator); border-radius: var(--radius-md); font-family: var(--font-mono); font-size: var(--text-footnote); line-height: var(--leading-normal);
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.diff > span { display: block; padding: 0 var(--space-3); }
+.diff-add { background: var(--band-green-bg); color: var(--band-green-fg); }
+.diff-del { background: var(--band-red-bg); color: var(--band-red-fg); }
+.diff-same { color: var(--text); }
+.diff-gap { color: var(--text-secondary); background: var(--surface); text-align: center; }
+.diff-flagged { outline: 2px solid var(--warning); outline-offset: -2px; background: var(--band-amber-bg); color: var(--band-amber-fg); }
+.diff-flagged.diff-add, .diff-flagged.diff-del { background: var(--band-amber-bg); color: var(--band-amber-fg); }

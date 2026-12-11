@@ -1,0 +1,13 @@
+/* Account screens (optional accounts, D17). Single centred column; fields and buttons come from glass.css. */
+.account-page, .account-form, .account-check, .account-done, .account-password, .account-google { width: 100%; max-width: 28rem; margin-inline: auto; }
+.account-form { display: grid; gap: var(--space-2); }
+.account-password, .account-google { display: grid; gap: var(--space-2); margin-block: var(--space-4); }
+.account-google .btn, .account-form > .btn, .account-actions .btn { width: 100%; }
+.account-actions { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+@media (min-width: 480px) { .account-actions { grid-template-columns: 1fr 1fr; } }
+.account-check, .account-done { display: grid; gap: var(--space-2); padding: var(--space-5); background: var(--surface); border: 1px solid var(--separator); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); }
+.account-done { border-color: var(--success); }
+.account-error { padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3); background: var(--band-red-bg); color: var(--band-red-fg); border: 1px solid var(--danger); border-radius: var(--radius-md); }
+.account-error:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+.account-me { display: grid; gap: var(--space-3); padding: var(--space-4); background: var(--surface); border: 1px solid var(--separator); border-radius: var(--radius-lg); }
+.account-status { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target); margin: 0; color: var(--text-secondary); }

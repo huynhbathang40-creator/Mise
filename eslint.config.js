@@ -33,6 +33,8 @@ export default tseslint.config(
     rules: {
       ...reactHooks.configs.recommended.rules,
       ...jsxA11y.flatConfigs.recommended.rules,
+      // Radio and checkbox rows put the label text two spans deep (title + help lines).
+      'jsx-a11y/label-has-associated-control': ['error', { depth: 3 }],
     },
   },
   {

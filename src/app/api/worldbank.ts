@@ -3,7 +3,12 @@
 // Never attaches the Supabase token. Every sample shows the attribution "Source: World Bank, World Development
 // Indicators, CC BY 4.0" (locale key samples.attribution). Indicator names are the WDI English titles.
 
-export const SAMPLE_IDS = ['asean-economy', 'vietnam-population', 'internet-mobile', 'co2-gdp'] as const;
+export const SAMPLE_IDS = [
+  'asean-economy',
+  'vietnam-population',
+  'internet-mobile',
+  'co2-gdp',
+] as const;
 export type SampleId = (typeof SAMPLE_IDS)[number];
 
 export interface SampleIndicator {
@@ -106,7 +111,8 @@ export async function loadSample(
   } catch {
     return { ok: false, reason: 'unavailable' };
   }
-  if (csv.length > MAX_CSV_CHARS || !csv.startsWith(`${CSV_HEADER}\n`)) return { ok: false, reason: 'invalid' };
+  if (csv.length > MAX_CSV_CHARS || !csv.startsWith(`${CSV_HEADER}\n`))
+    return { ok: false, reason: 'invalid' };
   const state = res.headers.get('x-mise-cache');
   return { ok: true, csv, cache: state === 'hit' || state === 'stale' ? state : 'miss' };
 }

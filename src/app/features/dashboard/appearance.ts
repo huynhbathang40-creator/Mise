@@ -19,7 +19,8 @@ function subscribeAppearance(cb: () => void): () => void {
   };
 }
 
-export const useAppearance = (): Appearance => useSyncExternalStore(subscribeAppearance, readAppearance, () => 'light');
+export const useAppearance = (): Appearance =>
+  useSyncExternalStore(subscribeAppearance, readAppearance, () => 'light');
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 function subscribeReduced(cb: () => void): () => void {
@@ -27,4 +28,5 @@ function subscribeReduced(cb: () => void): () => void {
   mq?.addEventListener('change', cb);
   return () => mq?.removeEventListener('change', cb);
 }
-export const useReducedMotion = (): boolean => useSyncExternalStore(subscribeReduced, reduced, () => false);
+export const useReducedMotion = (): boolean =>
+  useSyncExternalStore(subscribeReduced, reduced, () => false);

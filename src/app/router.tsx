@@ -1,15 +1,25 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   NavLink,
   Outlet,
   ScrollRestoration,
   createBrowserRouter,
   useLocation,
+  useNavigate,
   type RouteObject,
 } from 'react-router';
 import { LOCALES, useLocale, type MessageKey } from '../locales/index.ts';
 import { SiteHeader, type LinkComponent } from '../ui/components/SiteHeader.tsx';
 import { SiteFooter } from '../ui/components/SiteFooter.tsx';
+import { Notice } from '../ui/components/Notice.tsx';
+import { DateOrderSheet } from './features/check/DateOrderSheet.tsx';
+import { RecipeSheet } from './features/shell/RecipeSheet.tsx';
+import { SettingsSheet } from './features/shell/SettingsSheet.tsx';
+import { ShellContext, type ShellActions } from './features/shell/ShellContext.tsx';
+import { WhatWeSendSheet } from './features/shell/WhatWeSendSheet.tsx';
+import { AccountStatus } from './routes/account/AccountStatus.tsx';
+import { scoreText } from './features/check/issues.ts';
+import { useActions, useSession } from './store/store.tsx';
 
 // The only file in src/app that imports react-router (build contract §2). Every route is lazy, one file per route.
 const lazyRoute = (load: () => Promise<{ default: React.ComponentType }>) => async () => ({
@@ -24,17 +34,6 @@ export const routes: RouteObject[] = [
   { path: 'learn', lazy: lazyRoute(() => import('./routes/learn.tsx')) },
   { path: 'how-it-works', lazy: lazyRoute(() => import('./routes/how-it-works.tsx')) },
   { path: 'resources', lazy: lazyRoute(() => import('./routes/resources.tsx')) },
-  {
-    path: 'account',
-    children: [
-      { path: 'sign-up', lazy: lazyRoute(() => import('./routes/account/sign-up.tsx')) },
-      { path: 'log-in', lazy: lazyRoute(() => import('./routes/account/log-in.tsx')) },
-      { path: 'forgot', lazy: lazyRoute(() => import('./routes/account/forgot.tsx')) },
-      { path: 'callback', lazy: lazyRoute(() => import('./routes/account/callback.tsx')) },
-      { path: 'confirm', lazy: lazyRoute(() => import('./routes/account/confirm.tsx')) },
-      { path: 'reset', lazy: lazyRoute(() => import('./routes/account/reset.tsx')) },
-    ],
-  },
   { path: '*', lazy: lazyRoute(() => import('./routes/not-found.tsx')) },
 ];
 
@@ -79,40 +78,99 @@ function useFocusOnNavigate(mainRef: React.RefObject<HTMLElement | null>) {
   }, [pathname, mainRef]);
 }
 
+type SheetName = 'send' | 'settings' | 'recipe' | null;
+
 function Shell() {
   const { t, locale, setLocale } = useLocale();
   const mainRef = useRef<HTMLElement>(null);
+  const navigate = useNavigate();
+  const session = useSession();
+  const actions = useActions();
+  const [sheet, setSheet] = useState<SheetName>(null);
   useFocusOnNavigate(mainRef);
+
+  // The store asks for a move (replay and Auto-Clean go straight to the preview).
+  useEffect(() => {
+    if (!session.redirect) return;
+    void navigate(session.redirect);
+    actions.consumeRedirect();
+  }, [session.redirect, navigate, actions]);
+
+  const shell = useMemo<ShellActions>(
+    () => ({
+      openSend: () => setSheet('send'),
+      openSettings: () => setSheet('settings'),
+      openRecipe: () => setSheet('recipe'),
+      navigate: (to) => void navigate(to),
+      Link: AppLink,
+    }),
+    [navigate],
+  );
+  const notice = session.notice;
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main">
-        {t('app.skip')}
-      </a>
-      <SiteHeader
-        appName={t('app.name')}
-        navLabel={t('nav.label')}
-        items={NAV.map((n) => ({ to: n.to, label: t(n.key) }))}
-        Link={AppLink}
-        langLabel={t('lang.label')}
-        locale={locale}
-        languages={LOCALES.map((code) => ({
-          code,
-          short: t(code === 'en' ? 'lang.en' : 'lang.vi'),
-          full: t(code === 'en' ? 'lang.en.full' : 'lang.vi.full'),
-        }))}
-        onLocaleChange={setLocale}
-      />
-      <main id="main" ref={mainRef} tabIndex={-1} className="app-main">
-        <Outlet />
-      </main>
-      <SiteFooter
-        label={t('footer.label')}
-        items={FOOTER.map((n) => ({ to: n.to, label: t(n.key) }))}
-        Link={AppLink}
-        note={t('footer.privacy')}
-      />
-      <ScrollRestoration />
-    </div>
+    <ShellContext value={shell}>
+      <div className="app-shell">
+        <a className="skip-link" href="#main">
+          {t('app.skip')}
+        </a>
+        <SiteHeader
+          appName={t('app.name')}
+          navLabel={t('nav.label')}
+          items={NAV.map((n) => ({ to: n.to, label: t(n.key) }))}
+          Link={AppLink}
+          langLabel={t('lang.label')}
+          locale={locale}
+          languages={LOCALES.map((code) => ({
+            code,
+            short: t(code === 'en' ? 'lang.en' : 'lang.vi'),
+            full: t(code === 'en' ? 'lang.en.full' : 'lang.vi.full'),
+          }))}
+          onLocaleChange={setLocale}
+          actions={
+            <>
+              <AccountStatus />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setSheet('settings')}
+              >
+                {t('nav.settings')}
+              </button>
+            </>
+          }
+        />
+        <main id="main" ref={mainRef} tabIndex={-1} className="app-main">
+          {notice && (
+            <Notice
+              dismissLabel={t('clean.dismiss')}
+              onDismiss={actions.dismissNotice}
+              actionLabel={notice.kind === 'cleaned' ? t('clean.undo') : undefined}
+              onAction={notice.kind === 'cleaned' ? () => void actions.undoClean() : undefined}
+            >
+              {notice.kind === 'cleaned'
+                ? t('clean.done', { score: scoreText(notice.score, locale) })
+                : notice.kind === 'undone'
+                  ? t('clean.undone')
+                  : t('settings.deleted')}
+            </Notice>
+          )}
+          <Outlet />
+        </main>
+        <SiteFooter
+          label={t('footer.label')}
+          items={FOOTER.map((n) => ({ to: n.to, label: t(n.key) }))}
+          Link={AppLink}
+          note={t('footer.privacy')}
+        />
+        <ScrollRestoration />
+        <DateOrderSheet />
+        {sheet === 'send' && <WhatWeSendSheet onClose={() => setSheet(null)} />}
+        {sheet === 'settings' && (
+          <SettingsSheet onClose={() => setSheet(null)} onOpenSend={() => setSheet('send')} />
+        )}
+        {sheet === 'recipe' && <RecipeSheet onClose={() => setSheet(null)} />}
+      </div>
+    </ShellContext>
   );
 }
 

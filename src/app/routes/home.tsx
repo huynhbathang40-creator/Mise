@@ -1,11 +1,9 @@
-import { PagePlaceholder } from '../../ui/components/PagePlaceholder.tsx';
-import { useLocale } from '../../locales/index.ts';
+import { ScoreView } from '../features/check/ScoreView.tsx';
+import { UploadView } from '../features/check/UploadView.tsx';
+import { useSession } from '../store/store.tsx';
 
+/** Check: the upload screen until a file is loaded, then the Health Score (docs/ux/03 sections 1 and 2). */
 export default function HomeRoute() {
-  const { t } = useLocale();
-  return (
-    <PagePlaceholder title={t('page.home.title')}>
-      <p className="text-secondary">{t('page.soon')}</p>
-    </PagePlaceholder>
-  );
+  const { stage } = useSession();
+  return stage === 'empty' ? <UploadView /> : <ScoreView />;
 }

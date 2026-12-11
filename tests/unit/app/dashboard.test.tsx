@@ -6,19 +6,42 @@ import type { PickColumn } from '../../../src/charts/autopick.ts';
 import type { WorkerParams, WorkerResult } from '../../../src/contracts/worker.ts';
 import { DashboardView } from '../../../src/app/features/dashboard/DashboardView.tsx';
 import DashboardRoute from '../../../src/app/routes/dashboard.tsx';
-import { DashboardSourceContext } from '../../../src/app/features/dashboard/source.ts';
+import { memoryPersistence } from '../../../src/app/store/idb.ts';
+import { createSessionStore } from '../../../src/app/store/session.ts';
+import { StoreProvider } from '../../../src/app/store/store.tsx';
+import type { EngineClient } from '../../../src/app/engine-client.ts';
 
 // ECharts needs real layout; the chart itself is covered by the option tests and the browser E2E.
 vi.mock('../../../src/charts/mount.ts', () => ({
   createChart: () => ({ setOption: vi.fn(), resize: vi.fn(), onPick: vi.fn(), dispose: vi.fn() }),
 }));
-class RO { observe() {} disconnect() {} unobserve() {} }
+class RO {
+  observe() {}
+  disconnect() {}
+  unobserve() {}
+}
 globalThis.ResizeObserver = RO as unknown as typeof ResizeObserver;
 
-const col = (name: string, semantic_type: PickColumn['semantic_type'], over: Partial<PickColumn> = {}): PickColumn => ({
-  name, semantic_type, distinct_approx: 4, count: 100, missing: 0, mean: null, min: null, max: null, ...over,
+const col = (
+  name: string,
+  semantic_type: PickColumn['semantic_type'],
+  over: Partial<PickColumn> = {},
+): PickColumn => ({
+  name,
+  semantic_type,
+  distinct_approx: 4,
+  count: 100,
+  missing: 0,
+  mean: null,
+  min: null,
+  max: null,
+  ...over,
 });
-const columns = [col('Order Date', 'date', { distinct_approx: 90, min: '2026-01-01', max: '2026-03-31' }), col('Region', 'category'), col('Amount', 'measure', { mean: 10, distinct_approx: 90, min: '0', max: '99' })];
+const columns = [
+  col('Order Date', 'date', { distinct_approx: 90, min: '2026-01-01', max: '2026-03-31' }),
+  col('Region', 'category'),
+  col('Amount', 'measure', { mean: 10, distinct_approx: 90, min: '0', max: '99' }),
+];
 
 type Params = WorkerParams<'aggregate'>;
 function fakeEngine(failFirstTrend = false) {
@@ -36,11 +59,36 @@ function fakeEngine(failFirstTrend = false) {
           throw new Error('boom');
         }
         return {
-          kpis: p.spec.kpis.map((k) => ({ id: k.id, value: north ? 5 : 10, previous: north ? 4 : null, sql: 'SELECT 1' })),
+          kpis: p.spec.kpis.map((k) => ({
+            id: k.id,
+            value: north ? 5 : 10,
+            previous: north ? 4 : null,
+            sql: 'SELECT 1',
+          })),
           panels: p.spec.panels.map((pn) => ({
             id: pn.id,
-            columns: pn.kind === 'trend' ? [{ name: 'd', type: 'date' as const }, { name: 'v', type: 'number' as const }] : [{ name: 'c', type: 'text' as const }, { name: 'v', type: 'number' as const }],
-            rows: pn.kind === 'trend' ? [['2026-01-01', 3], ['2026-02-01', 7]] : north ? [['North', 70]] : [['North', 70], ['South', 30]],
+            columns:
+              pn.kind === 'trend'
+                ? [
+                    { name: 'd', type: 'date' as const },
+                    { name: 'v', type: 'number' as const },
+                  ]
+                : [
+                    { name: 'c', type: 'text' as const },
+                    { name: 'v', type: 'number' as const },
+                  ],
+            rows:
+              pn.kind === 'trend'
+                ? [
+                    ['2026-01-01', 3],
+                    ['2026-02-01', 7],
+                  ]
+                : north
+                  ? [['North', 70]]
+                  : [
+                      ['North', 70],
+                      ['South', 30],
+                    ],
             sql: `SELECT ${pn.id}`,
           })),
         };
@@ -68,11 +116,17 @@ describe('DashboardView', () => {
   it('View as table lists the same rows; tapping a row filters every panel and shows a removable chip', async () => {
     const { engine, calls } = fakeEngine();
     render(<DashboardView engine={engine} columns={columns} dataKey="a" />);
-    const panel = (await screen.findByRole('heading', { name: 'Total Amount by Region' })).closest('section') as HTMLElement;
+    const panel = (await screen.findByRole('heading', { name: 'Total Amount by Region' })).closest(
+      'section',
+    ) as HTMLElement;
     await within(panel).findByRole('button', { name: 'View as table' });
     fireEvent.click(within(panel).getByRole('button', { name: 'View as table' }));
     const table = within(panel).getByRole('table');
-    expect(within(table).getAllByRole('row').map((r) => r.textContent)).toEqual(['RegionTotal Amount', 'North70', 'South30']);
+    expect(
+      within(table)
+        .getAllByRole('row')
+        .map((r) => r.textContent),
+    ).toEqual(['RegionTotal Amount', 'North70', 'South30']);
 
     const before = calls.length;
     fireEvent.click(within(table).getByRole('button', { name: 'Filter to North' }));
@@ -81,7 +135,13 @@ describe('DashboardView', () => {
     // Every call after the tap carries the same filter: one shared WHERE for KPIs and all panels.
     const after = calls.slice(before);
     expect(after.length).toBe(1 + 3);
-    expect(after.every((c) => JSON.stringify(c.filters?.categories) === JSON.stringify([{ column: 'Region', values: ['North'] }]))).toBe(true);
+    expect(
+      after.every(
+        (c) =>
+          JSON.stringify(c.filters?.categories) ===
+          JSON.stringify([{ column: 'Region', values: ['North'] }]),
+      ),
+    ).toBe(true);
     await waitFor(() => expect(screen.getAllByText('5').length).toBeGreaterThan(0)); // the KPIs re-queried (value 5, previous 4)
     expect(screen.getAllByText(/Up 25% vs the previous period/).length).toBeGreaterThan(0);
 
@@ -103,9 +163,24 @@ describe('DashboardView', () => {
 
   it('uses a stored spec as it is (a replayed recipe) and does not report it again', async () => {
     const { engine } = fakeEngine();
-    const stored = { mise_dashboard: 1 as const, kpis: [], panels: [{ id: 'by-1', kind: 'breakdown' as const, chart: 'bar' as const, measure: { agg: 'count' as const, column: null }, category: 'Region' }], filters: { date: null, categories: [] } };
+    const stored = {
+      mise_dashboard: 1 as const,
+      kpis: [],
+      panels: [
+        {
+          id: 'by-1',
+          kind: 'breakdown' as const,
+          chart: 'bar' as const,
+          measure: { agg: 'count' as const, column: null },
+          category: 'Region',
+        },
+      ],
+      filters: { date: null, categories: [] },
+    };
     const onSpec = vi.fn();
-    render(<DashboardView engine={engine} columns={[]} spec={stored} dataKey="a" onSpec={onSpec} />);
+    render(
+      <DashboardView engine={engine} columns={[]} spec={stored} dataKey="a" onSpec={onSpec} />,
+    );
     await screen.findByRole('heading', { name: 'Rows by Region' });
     expect(screen.getByText('No numbers to chart. Showing counts per category.')).toBeTruthy();
     expect(onSpec).not.toHaveBeenCalled();
@@ -113,18 +188,18 @@ describe('DashboardView', () => {
 });
 
 describe('DashboardRoute', () => {
-  it('without data shows "Clean a file first" and a way back', () => {
-    render(<DashboardRoute />);
+  it('without cleaned data shows "Clean a file first" and a way back', () => {
+    const store = createSessionStore({
+      engine: {} as EngineClient,
+      persistence: memoryPersistence(),
+      restart() {},
+    });
+    render(
+      <StoreProvider store={store}>
+        <DashboardRoute />
+      </StoreProvider>,
+    );
     expect(screen.getByRole('heading', { name: 'Clean a file first' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Check a file' }).getAttribute('href')).toBe('/');
-  });
-  it('with a source it draws the dashboard', async () => {
-    const { engine } = fakeEngine();
-    render(
-      <DashboardSourceContext value={{ engine, columns, spec: null, dataKey: 'k' }}>
-        <DashboardRoute />
-      </DashboardSourceContext>,
-    );
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
   });
 });

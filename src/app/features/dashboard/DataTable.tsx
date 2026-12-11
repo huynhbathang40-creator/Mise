@@ -4,7 +4,13 @@ import { OTHER_LABEL } from '../../../contracts/dashboard.ts';
 import type { TableModel } from '../../../charts/table.ts';
 import type { DashT } from './strings.ts';
 
-export function DataTable({ id, caption, model, onFilter, t }: {
+export function DataTable({
+  id,
+  caption,
+  model,
+  onFilter,
+  t,
+}: {
   id: string;
   caption: string;
   model: TableModel;
@@ -20,7 +26,9 @@ export function DataTable({ id, caption, model, onFilter, t }: {
         <thead>
           <tr>
             {model.headers.map((h, i) => (
-              <th key={i} scope="col">{h}</th>
+              <th key={i} scope="col">
+                {h}
+              </th>
             ))}
           </tr>
         </thead>
@@ -29,11 +37,28 @@ export function DataTable({ id, caption, model, onFilter, t }: {
             <tr key={r}>
               {row.map((cell, c) => {
                 const raw = model.filterValues[r];
-                const filterable = onFilter && c === model.filterColumn && raw !== null && raw !== undefined && raw !== OTHER_LABEL;
+                const filterable =
+                  onFilter &&
+                  c === model.filterColumn &&
+                  raw !== null &&
+                  raw !== undefined &&
+                  raw !== OTHER_LABEL;
                 return c === 0 ? (
-                  <th key={c} scope="row">{filterable ? <FilterButton cell={cell} raw={raw} onFilter={onFilter} t={t} /> : cell}</th>
+                  <th key={c} scope="row">
+                    {filterable ? (
+                      <FilterButton cell={cell} raw={raw} onFilter={onFilter} t={t} />
+                    ) : (
+                      cell
+                    )}
+                  </th>
                 ) : (
-                  <td key={c}>{filterable ? <FilterButton cell={cell} raw={raw} onFilter={onFilter} t={t} /> : cell}</td>
+                  <td key={c}>
+                    {filterable ? (
+                      <FilterButton cell={cell} raw={raw} onFilter={onFilter} t={t} />
+                    ) : (
+                      cell
+                    )}
+                  </td>
                 );
               })}
             </tr>
@@ -44,9 +69,24 @@ export function DataTable({ id, caption, model, onFilter, t }: {
   );
 }
 
-function FilterButton({ cell, raw, onFilter, t }: { cell: string; raw: string; onFilter: (v: string) => void; t: DashT }) {
+function FilterButton({
+  cell,
+  raw,
+  onFilter,
+  t,
+}: {
+  cell: string;
+  raw: string;
+  onFilter: (v: string) => void;
+  t: DashT;
+}) {
   return (
-    <button type="button" className="btn btn-secondary dash-table-filter" aria-label={t('dash.chart.filterTo', { value: cell })} onClick={() => onFilter(raw)}>
+    <button
+      type="button"
+      className="btn btn-secondary dash-table-filter"
+      aria-label={t('dash.chart.filterTo', { value: cell })}
+      onClick={() => onFilter(raw)}
+    >
       {cell}
     </button>
   );

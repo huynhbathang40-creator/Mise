@@ -1,3 +1,9 @@
+/* Component, shell, account and console styles live in sibling files. */
+@import url('./components.css');
+@import url('./shell.css');
+@import url('./account.css');
+@import url('./console.css');
+
 /* Mise glass + components. Import after ../tokens/tokens.css. Plain CSS, no framework.
    Rule: glass only for chrome (bars, sheets, floating cards); dense data uses solid .card / tables. */
 

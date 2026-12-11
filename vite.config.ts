@@ -5,29 +5,35 @@ import { VitePWA } from 'vite-plugin-pwa';
 // PWA hook: src/sw/pwa-options.ts is owned by pwa-mobile-expert. `null` means "no PWA plugin yet".
 import { pwaOptions } from './src/sw/pwa-options.ts';
 
-// Dev only: /agents and /agents/* are served by agents.html (ADR 0003), like the Netlify redirect.
-function agentsEntryDev(): Plugin {
-  return {
-    name: 'mise-agents-entry-dev',
-    configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        const path = (req.url ?? '').split('?')[0] ?? '';
-        if (path === '/agents' || path.startsWith('/agents/')) req.url = '/agents.html';
-        next();
-      });
-    },
+// Dev and `vite preview`: /agents/* is served by agents.html and /account/* by account.html (ADR 0003 path B), like the
+// Netlify redirects in netlify.toml.
+function entryRoutes(): Plugin {
+  const rewrite = (url: string | undefined): string | undefined => {
+    const path = (url ?? '').split('?')[0] ?? '';
+    const query = (url ?? '').includes('?') ? `?${(url ?? '').split('?').slice(1).join('?')}` : '';
+    if (path === '/agents' || path.startsWith('/agents/')) return `/agents.html${query}`;
+    if (path === '/account' || path.startsWith('/account/')) return `/account.html${query}`;
+    return undefined;
   };
+  const hook = (server: { middlewares: { use(fn: (req: { url?: string }, res: unknown, next: () => void) => void): unknown } }): void => {
+    server.middlewares.use((req, _res, next) => {
+      const to = rewrite(req.url);
+      if (to) req.url = to;
+      next();
+    });
+  };
+  return { name: 'mise-entry-routes', configureServer: hook, configurePreviewServer: hook };
 }
 
 export default defineConfig({
-  plugins: [react(), agentsEntryDev(), ...(pwaOptions ? [VitePWA(pwaOptions)] : [])],
+  plugins: [react(), entryRoutes(), ...(pwaOptions ? [VitePWA(pwaOptions)] : [])],
   build: {
     target: 'es2022',
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         agents: resolve(import.meta.dirname, 'agents.html'),
-        // account.html is added only under path B (docs/11).
+        account: resolve(import.meta.dirname, 'account.html'),
       },
     },
   },

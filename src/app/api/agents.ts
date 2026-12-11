@@ -37,10 +37,16 @@ async function errorFrom(res: Response): Promise<ConsoleError> {
   return { kind: 'rejected', status: res.status, code };
 }
 
-async function send(path: string, init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal }): Promise<Response | ConsoleError> {
+async function send(
+  path: string,
+  init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal },
+): Promise<Response | ConsoleError> {
   const token = await getAccessToken();
   if (token === null) return { kind: 'signed-out' };
-  const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: 'application/json' };
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    accept: 'application/json',
+  };
   if (init.method === 'POST') headers['content-type'] = 'application/json';
   try {
     return await fetch(path, {
@@ -57,7 +63,10 @@ async function send(path: string, init: { method: 'GET' | 'POST'; body?: unknown
   }
 }
 
-async function call<T>(path: string, init: { method: 'GET' | 'POST'; body?: unknown }): Promise<ConsoleResult<T>> {
+async function call<T>(
+  path: string,
+  init: { method: 'GET' | 'POST'; body?: unknown },
+): Promise<ConsoleResult<T>> {
   const res = await send(path, init);
   if (!(res instanceof Response)) return { ok: false, error: res };
   if (!res.ok) return { ok: false, error: await errorFrom(res) };
@@ -73,7 +82,9 @@ export function listAgents(): Promise<ConsoleResult<ListResponse>> {
   return call<ListResponse>('/api/agents/list', { method: 'GET' });
 }
 
-export function listProposals(status?: ProposalStatus): Promise<ConsoleResult<{ proposals: ProposalSummary[] }>> {
+export function listProposals(
+  status?: ProposalStatus,
+): Promise<ConsoleResult<{ proposals: ProposalSummary[] }>> {
   const q = status ? `?status=${encodeURIComponent(status)}` : '';
   return call(`/api/agents/proposals${q}`, { method: 'GET' });
 }
@@ -83,7 +94,10 @@ export function getProposal(id: string): Promise<ConsoleResult<ProposalView>> {
 }
 
 export function rejectProposal(id: string): Promise<ConsoleResult<{ status: 'rejected' }>> {
-  return call(`/api/agents/proposals/${encodeURIComponent(id)}/reject`, { method: 'POST', body: {} });
+  return call(`/api/agents/proposals/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    body: {},
+  });
 }
 
 export function approveProposal(
@@ -92,7 +106,11 @@ export function approveProposal(
   return call('/api/agents/approve', { method: 'POST', body });
 }
 
-export function createJob(body: { agent: string; task: string; sessionId: string | null }): Promise<ConsoleResult<{ jobId: string }>> {
+export function createJob(body: {
+  agent: string;
+  task: string;
+  sessionId: string | null;
+}): Promise<ConsoleResult<{ jobId: string }>> {
   return call('/api/agents/jobs', { method: 'POST', body });
 }
 
@@ -135,7 +153,11 @@ export async function chatTurn(
   onEvent: (ev: ChatStreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<ConsoleResult<null>> {
-  const res = await send('/api/agents/chat', { method: 'POST', body, ...(signal ? { signal } : {}) });
+  const res = await send('/api/agents/chat', {
+    method: 'POST',
+    body,
+    ...(signal ? { signal } : {}),
+  });
   if (!(res instanceof Response)) return { ok: false, error: res };
   if (!res.ok) return { ok: false, error: await errorFrom(res) };
   if (!res.body) return { ok: false, error: { kind: 'unavailable', code: 'no_stream' } };

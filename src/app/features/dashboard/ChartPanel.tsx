@@ -20,7 +20,14 @@ export interface PanelActions {
   filterDate(from: string, to: string): void;
 }
 
-export function ChartPanel({ panel, slot, actions, onRetry, locale, t }: {
+export function ChartPanel({
+  panel,
+  slot,
+  actions,
+  onRetry,
+  locale,
+  t,
+}: {
   panel: Panel;
   slot: Slot<PanelData> | undefined;
   actions: PanelActions;
@@ -40,10 +47,17 @@ export function ChartPanel({ panel, slot, actions, onRetry, locale, t }: {
     const ctx: ChartContext = { locale, labels, reducedMotion, summary: '' };
     const summary = summarize(panel, data, title, locale, t, ctx);
     const full = { ...ctx, summary };
-    return { ctx: full, summary, option: data.rows.length ? buildOption(panel, data, full) : null, table: toTable(panel, data, full), height: chartHeight(panel, data) };
+    return {
+      ctx: full,
+      summary,
+      option: data.rows.length ? buildOption(panel, data, full) : null,
+      table: toTable(panel, data, full),
+      height: chartHeight(panel, data),
+    };
   }, [data, panel, title, locale, labels, reducedMotion, t]);
 
-  const filterable = panel.kind === 'breakdown' || panel.kind === 'top_n' || panel.kind === 'category_time';
+  const filterable =
+    panel.kind === 'breakdown' || panel.kind === 'top_n' || panel.kind === 'category_time';
   const pick = (p: Pick) => {
     if (!data) return;
     if (panel.kind === 'breakdown' || panel.kind === 'top_n') {
@@ -51,7 +65,9 @@ export function ChartPanel({ panel, slot, actions, onRetry, locale, t }: {
       if (typeof v === 'string') actions.filterCategory(panel.category, v);
     } else if (panel.kind === 'category_time') {
       // The series is named with the localized label: find the engine's value behind it.
-      const raw = data.rows.map((r) => String(r[1])).find((c) => localizeLabel(c, view?.ctx as ChartContext) === p.seriesName);
+      const raw = data.rows
+        .map((r) => String(r[1]))
+        .find((c) => localizeLabel(c, view?.ctx as ChartContext) === p.seriesName);
       if (raw !== undefined) actions.filterCategory(panel.category, raw);
     } else if (panel.kind === 'trend') {
       const v = data.rows[p.dataIndex]?.[0];
@@ -72,22 +88,41 @@ export function ChartPanel({ panel, slot, actions, onRetry, locale, t }: {
   };
 
   return (
-    <section className="dash-panel card" aria-labelledby={`${id}-h`} aria-busy={slot?.status === 'loading'}>
+    <section
+      className="dash-panel card"
+      aria-labelledby={`${id}-h`}
+      aria-busy={slot?.status === 'loading'}
+    >
       <div className="dash-panel-head">
-        <h2 id={`${id}-h`} className="dash-h2">{title}</h2>
+        <h2 id={`${id}-h`} className="dash-h2">
+          {title}
+        </h2>
         {data && view?.option && (
-          <button type="button" className="btn btn-secondary" aria-pressed={asTable} onClick={() => setAsTable((v) => !v)}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-pressed={asTable}
+            onClick={() => setAsTable((v) => !v)}
+          >
             {t('dash.chart.viewTable')}
           </button>
         )}
       </div>
 
-      {(!slot || slot.status === 'loading') && <div className="dash-skeleton" role="status" aria-label={t('dash.panel.loading', { title })} />}
+      {(!slot || slot.status === 'loading') && (
+        <div
+          className="dash-skeleton"
+          role="status"
+          aria-label={t('dash.panel.loading', { title })}
+        />
+      )}
 
       {slot?.status === 'error' && (
         <div role="alert" className="dash-error">
           <p>{t('dash.panel.error')}</p>
-          <button type="button" className="btn btn-secondary" onClick={onRetry}>{t('dash.panel.retry')}</button>
+          <button type="button" className="btn btn-secondary" onClick={onRetry}>
+            {t('dash.panel.retry')}
+          </button>
         </div>
       )}
 
@@ -95,7 +130,13 @@ export function ChartPanel({ panel, slot, actions, onRetry, locale, t }: {
         <>
           {view.option ? (
             asTable ? (
-              <DataTable id={id} caption={t('dash.chart.tableOf', { title })} model={view.table} onFilter={filterable ? (v) => actions.filterCategory(panel.category, v) : undefined} t={t} />
+              <DataTable
+                id={id}
+                caption={t('dash.chart.tableOf', { title })}
+                model={view.table}
+                onFilter={filterable ? (v) => actions.filterCategory(panel.category, v) : undefined}
+                t={t}
+              />
             ) : (
               <ChartCanvas option={view.option} height={view.height} onPick={pick} />
             )
@@ -103,15 +144,21 @@ export function ChartPanel({ panel, slot, actions, onRetry, locale, t }: {
             <p className="dash-hint">{t('dash.panel.empty')}</p>
           )}
           <p className="dash-summary">{view.summary}</p>
-          {panel.kind === 'relationship' && <p className="dash-hint">{t('dash.chart.sampled', { n: panel.sample })}</p>}
+          {panel.kind === 'relationship' && (
+            <p className="dash-hint">{t('dash.chart.sampled', { n: panel.sample })}</p>
+          )}
           <details className="dash-sql">
             <summary>{t('dash.chart.showSql')}</summary>
             {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable SQL must be keyboard-reachable */}
-            <pre tabIndex={0}><code>{data.sql}</code></pre>
+            <pre tabIndex={0}>
+              <code>{data.sql}</code>
+            </pre>
             <button type="button" className="btn btn-secondary" onClick={() => void copy()}>
               {copied ? t('dash.chart.copied') : t('dash.chart.copySql')}
             </button>
-            <span role="status" className="sr-only">{copied ? t('dash.chart.copied') : ''}</span>
+            <span role="status" className="sr-only">
+              {copied ? t('dash.chart.copied') : ''}
+            </span>
           </details>
         </>
       )}
