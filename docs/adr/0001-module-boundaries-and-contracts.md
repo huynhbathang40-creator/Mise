@@ -33,6 +33,11 @@ never published.
 | `src/app/api/` | The only network code in the browser | `src/contracts`, `@supabase/supabase-js` (only in `auth.ts`) | Requests to any URL other than same-origin `/api/*` and the Supabase auth endpoint fixed by ADR 0003 |
 | `src/agents/` | The `/agents` console UI (its own HTML entry, ADR 0003) | `src/ui`, `src/contracts`, `src/locales`, `src/app/api/agents.ts`, `src/app/api/auth.ts` | `src/engine`, `src/insights`, the public store; no public route imports it |
 | `netlify/functions/` | Thin, validated Functions and `_lib/` helpers | their own helpers, SDKs, zod, and `src/contracts/**` only | Any other `src/` area |
+| `src/locales/` (added in Phase B wave 0) | EN/VI JSON and the small typed `t()` with its React hook | `react`, `src/contracts` | Every other `src/` area, network APIs |
+| `src/sw/` (added in Phase B wave 0) | Service worker source and its vite-plugin-pwa options (ADR 0005 deny path) | `workbox-*`, its own files | Every other `src/` area; it is the one place besides `src/app/api/` that may call `fetch`, to serve the app shell |
+
+Any other folder directly under `src/` fails the check until this table lists it. Package homes follow build
+contract §2 (for example `xlsx` only in `src/engine/ingest/xlsx.ts`), and test files are not scanned.
 
 `src/gen` is deterministic: the same contract input gives byte-identical output, and any timestamp is
 passed in as an argument. That is what makes golden files possible. `src/engine` may call `src/gen`

@@ -1,0 +1,11 @@
+node_modules
+dist
+*.local
+.env
+.env.*
+!.env.example
+netlify/functions/_generated/
+test-results
+playwright-report
+coverage
+.netlify

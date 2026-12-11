@@ -1,0 +1,41 @@
+# Visual system (Sable)
+
+Import once: `src/ui/tokens/tokens.css`, then `src/ui/glass/glass.css`. TS: `src/ui/tokens/index.ts`.
+Liquid Glass-inspired, original. Plain CSS. Text is system fonts (Vietnamese-safe); never set `line-height` below 1.3.
+
+## Rules
+- Glass is for **chrome only**: top/bottom bars, sheets, floating cards. Dense data (tables, charts, issue lists) uses solid `.card`.
+- Never colour alone: Health bands and errors always carry an icon plus words.
+- Always use tokens (`var(--space-4)`, `var(--radius-lg)`), never raw hex or px for spacing. Sizes in `rem`.
+- Solid fallback is automatic: no backdrop-filter, `prefers-reduced-transparency`, `prefers-contrast: more`.
+- Dark mode follows the OS; force with `<html data-theme="light|dark">`.
+
+## Classes
+| Class | Use |
+|---|---|
+| `.glass-bar` + `.top` / `.bottom` | Sticky header / tab bar (safe areas handled) |
+| `.tab` (`aria-current="page"`) | Tab bar item, 44px, icon + label |
+| `.glass-card` | Floating callout over content (use sparingly) |
+| `.glass-sheet` + `.scrim` | Bottom sheet; the app traps focus and restores it |
+| `.card` | Solid content surface (default for panels, issue cards, KPIs) |
+| `.btn` + `.btn-primary` / `.btn-secondary` / `.btn-danger` / `.btn-icon` | Buttons, min 44x44; one primary per screen |
+| `.field`, `.label`, `.input`, `.select`, `.textarea`, `.field-hint`, `.field-error` | Form pieces; set `aria-invalid="true"` and link the error with `aria-describedby` |
+| `.chip` (`aria-pressed`) | Filter chips, 44px high |
+| `.badge`, `.badge-green` / `-amber` / `-red`, `.badge-privacy` | Health bands (green >= 90, amber 70-89, red < 70) and "Processed on your device" |
+| `.toast` | Transient message; put it in an `aria-live="polite"` region |
+| `.text-secondary`, `.text-footnote`, `.text-caption`, `.visually-hidden`, `.skip-link` | Helpers |
+
+Focus ring is global (`:focus-visible`, 3px, `--focus`). Not yet styled (ask Sable): ScoreRing, KPI card, Toggle, table.
+
+## Tokens (names in `tokenNames`)
+Colour roles `--bg --surface --text --text-secondary --accent --success --warning --danger`; type `--text-body` (17px) to
+`--text-large-title`; spacing `--space-1..12` (4-pt); radius `--radius-sm/md/lg/xl/pill`; shadow `--shadow-1..3`;
+motion `--ease-spring`, `--duration-fast/base/slow` (0 under reduced motion); `--z-bar/sheet/toast/modal`.
+
+## Charts
+`echartsTheme('light' | 'dark')` returns an ECharts theme (register with `echarts.registerTheme`). It has an 8-colour categorical
+palette, `aria` + decal on, and `chartThemes[appearance].sequential/diverging` for visualMap. Switch with the app's appearance.
+
+## Contrast
+All text/surface pairs, glass over white and black, band badges and chart colours were checked: text >= 4.5:1, UI parts >= 3:1.
+Light glass is 90% opaque, dark 85%.

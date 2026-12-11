@@ -35,7 +35,8 @@ current or a named step), `checkSchema` (a recipe's `expected_columns` against t
 The error codes are a closed list in `src/contracts/worker.ts`: `FILE_TOO_LARGE`, `UNSUPPORTED_FILE`,
 `PARSE_FAILED`, `OUT_OF_MEMORY`, `NEEDS_DATE_ORDER` (a recipe reaches `applyRecipe` with an ambiguous
 date column whose order is not recorded; the engine never guesses, D13), `SCHEMA_MISMATCH`,
-`BAD_RECIPE`, `UNKNOWN_METHOD` and `VERSION_MISMATCH`.
+`BAD_RECIPE`, `BAD_PARAMS` (params that fail their schema: a client bug; added in Phase B wave 0 with
+`src/contracts/worker.ts`), `UNKNOWN_METHOD` and `VERSION_MISMATCH`.
 
 We will keep memory flat. File bytes are transferred, never copied. XLSX is converted to CSV in one
 pass and the workbook is dropped before DuckDB reads it. The engine keeps only the current and the

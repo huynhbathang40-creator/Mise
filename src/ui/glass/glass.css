@@ -1,0 +1,120 @@
+/* Mise glass + components. Import after ../tokens/tokens.css. Plain CSS, no framework.
+   Rule: glass only for chrome (bars, sheets, floating cards); dense data uses solid .card / tables. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: var(--weight-regular) var(--text-body)/var(--leading-normal) var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4 { line-height: var(--leading-tight); margin: 0 0 var(--space-2); font-weight: var(--weight-semibold); }
+h1 { font-size: var(--text-large-title); } h2 { font-size: var(--text-title1); }
+h3 { font-size: var(--text-title3); } h4 { font-size: var(--text-body); }
+p { margin: 0 0 var(--space-3); }
+.text-secondary { color: var(--text-secondary); }
+.text-footnote { font-size: var(--text-footnote); line-height: var(--leading-normal); }
+.text-caption { font-size: var(--text-caption); line-height: var(--leading-normal); }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip-link { position: absolute; left: var(--space-2); top: -100px; z-index: var(--z-modal); padding: var(--space-3) var(--space-4);
+  background: var(--surface); color: var(--text); border-radius: var(--radius-md); }
+.skip-link:focus { top: calc(var(--safe-top) + var(--space-2)); }
+
+/* Focus ring: 3px, offset, never clipped by sticky bars (scroll-padding) */
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+html { scroll-padding-block: 5rem; }
+
+/* ---- Materials ---- */
+.glass-bar, .glass-sheet, .glass-card {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-2);
+  color: var(--text);
+}
+.glass-bar { position: sticky; z-index: var(--z-bar); display: flex; align-items: center; gap: var(--space-2);
+  min-height: 56px; padding: var(--space-2) calc(var(--space-4) + var(--safe-left)); border-width: 0 0 1px; border-bottom-color: var(--glass-edge); }
+.glass-bar.top { top: 0; padding-top: calc(var(--space-2) + var(--safe-top)); }
+.glass-bar.bottom { bottom: 0; border-width: 1px 0 0; border-top-color: var(--glass-edge);
+  padding-bottom: calc(var(--space-2) + var(--safe-bottom)); justify-content: space-around; }
+.glass-card { border-radius: var(--radius-lg); padding: var(--space-4); }
+.glass-sheet { position: fixed; inset: auto 0 0 0; z-index: var(--z-sheet); max-height: 90dvh; overflow: auto;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: var(--space-5) var(--space-4) calc(var(--space-5) + var(--safe-bottom));
+  background: var(--glass-fill-strong); box-shadow: var(--shadow-3);
+  animation: sheet-in var(--duration-slow) var(--ease-spring); }
+.scrim { position: fixed; inset: 0; z-index: calc(var(--z-sheet) - 1); background: var(--scrim); }
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } }
+
+/* Solid content surface for dense data (tables, charts) */
+.card { background: var(--surface); border: 1px solid var(--separator); border-radius: var(--radius-lg);
+  padding: var(--space-4); box-shadow: var(--shadow-1); }
+
+/* No blur support, increased contrast, or reduced transparency: solid fills */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar, .glass-sheet, .glass-card { background: var(--glass-solid); }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass-bar, .glass-sheet, .glass-card { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass-bar, .glass-sheet, .glass-card, .card { border-color: var(--border); }
+}
+
+/* ---- Buttons (>= 44px, text never clipped, no fixed width) ---- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--target); min-width: var(--target); padding: var(--space-2) var(--space-5);
+  font: var(--weight-semibold) var(--text-body)/var(--leading-tight) var(--font-sans); text-align: center;
+  border: 1px solid transparent; border-radius: var(--radius-pill); cursor: pointer; text-decoration: none;
+  transition: background-color var(--duration-fast) var(--ease-standard), transform var(--duration-base) var(--ease-spring); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; transform: none; }
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-secondary { background: var(--surface); color: var(--accent); border-color: var(--border); }
+.btn-secondary:hover:not(:disabled) { background: var(--surface-2); }
+.btn-danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+.btn-icon { padding: var(--space-2); border-radius: var(--radius-pill); }
+
+/* ---- Inputs ---- */
+.field { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); }
+.label { font-size: var(--text-subhead); font-weight: var(--weight-semibold); }
+.input, .select, .textarea { width: 100%; min-height: var(--target); padding: var(--space-2) var(--space-3);
+  font: inherit; line-height: var(--leading-normal); color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-md); }
+.input::placeholder { color: var(--text-secondary); }
+.input[aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
+.field-hint { font-size: var(--text-footnote); color: var(--text-secondary); }
+.field-error { font-size: var(--text-footnote); color: var(--danger); }
+.field-error::before { content: "\26A0\FE0E  "; } /* icon + text, never colour alone */
+
+/* ---- Chips (filters; removable via nested button) ---- */
+.chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target);
+  padding: var(--space-1) var(--space-4); font: inherit; font-size: var(--text-subhead); line-height: var(--leading-normal);
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-pill); cursor: pointer; }
+.chip[aria-pressed="true"], .chip.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+
+/* ---- Badges ---- */
+.badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-3);
+  font-size: var(--text-footnote); font-weight: var(--weight-semibold); line-height: var(--leading-normal);
+  border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); }
+/* Health bands: ALWAYS include an icon/text label, e.g. <span class="badge badge-green"><span aria-hidden="true">&#10003;</span> Healthy 92</span> */
+.badge-green { background: var(--band-green-bg); color: var(--band-green-fg); }
+.badge-amber { background: var(--band-amber-bg); color: var(--band-amber-fg); }
+.badge-red   { background: var(--band-red-bg);   color: var(--band-red-fg); }
+.badge-privacy { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+
+/* ---- Tab bar item (inside .glass-bar.bottom) ---- */
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  min-width: var(--target); min-height: var(--target); padding: var(--space-1) var(--space-2);
+  font-size: var(--text-caption); line-height: var(--leading-normal); color: var(--text-secondary); text-decoration: none; border-radius: var(--radius-md); }
+.tab[aria-current="page"] { color: var(--accent); font-weight: var(--weight-semibold); }
+
+/* ---- Toast ---- */
+.toast { position: fixed; z-index: var(--z-toast); left: var(--space-4); right: var(--space-4);
+  bottom: calc(var(--space-4) + var(--safe-bottom) + 64px); padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg); background: var(--glass-solid); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-3); }
+
+/* ---- Motion off ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  .btn:active { transform: none; }
+}

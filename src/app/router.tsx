@@ -1,0 +1,123 @@
+import { useEffect, useRef } from 'react';
+import {
+  NavLink,
+  Outlet,
+  ScrollRestoration,
+  createBrowserRouter,
+  useLocation,
+  type RouteObject,
+} from 'react-router';
+import { LOCALES, useLocale, type MessageKey } from '../locales/index.ts';
+import { SiteHeader, type LinkComponent } from '../ui/components/SiteHeader.tsx';
+import { SiteFooter } from '../ui/components/SiteFooter.tsx';
+
+// The only file in src/app that imports react-router (build contract §2). Every route is lazy, one file per route.
+const lazyRoute = (load: () => Promise<{ default: React.ComponentType }>) => async () => ({
+  Component: (await load()).default,
+});
+
+export const routes: RouteObject[] = [
+  { index: true, lazy: lazyRoute(() => import('./routes/home.tsx')) },
+  { path: 'clean', lazy: lazyRoute(() => import('./routes/clean.tsx')) },
+  { path: 'dashboard', lazy: lazyRoute(() => import('./routes/dashboard.tsx')) },
+  { path: 'kit', lazy: lazyRoute(() => import('./routes/kit.tsx')) },
+  { path: 'learn', lazy: lazyRoute(() => import('./routes/learn.tsx')) },
+  { path: 'how-it-works', lazy: lazyRoute(() => import('./routes/how-it-works.tsx')) },
+  { path: 'resources', lazy: lazyRoute(() => import('./routes/resources.tsx')) },
+  {
+    path: 'account',
+    children: [
+      { path: 'sign-up', lazy: lazyRoute(() => import('./routes/account/sign-up.tsx')) },
+      { path: 'log-in', lazy: lazyRoute(() => import('./routes/account/log-in.tsx')) },
+      { path: 'forgot', lazy: lazyRoute(() => import('./routes/account/forgot.tsx')) },
+      { path: 'callback', lazy: lazyRoute(() => import('./routes/account/callback.tsx')) },
+      { path: 'confirm', lazy: lazyRoute(() => import('./routes/account/confirm.tsx')) },
+      { path: 'reset', lazy: lazyRoute(() => import('./routes/account/reset.tsx')) },
+    ],
+  },
+  { path: '*', lazy: lazyRoute(() => import('./routes/not-found.tsx')) },
+];
+
+const AppLink: LinkComponent = ({ to, className, children }) => (
+  <NavLink to={to} className={className} end={to === '/'}>
+    {children}
+  </NavLink>
+);
+
+const NAV: readonly { to: string; key: MessageKey }[] = [
+  { to: '/', key: 'nav.home' },
+  { to: '/clean', key: 'nav.clean' },
+  { to: '/dashboard', key: 'nav.dashboard' },
+  { to: '/kit', key: 'nav.kit' },
+  { to: '/learn', key: 'nav.learn' },
+];
+const FOOTER: readonly { to: string; key: MessageKey }[] = [
+  { to: '/how-it-works', key: 'footer.howItWorks' },
+  { to: '/resources', key: 'footer.resources' },
+];
+
+function Loading() {
+  const { t } = useLocale();
+  return (
+    <p role="status" className="loading">
+      {t('state.loading')}
+    </p>
+  );
+}
+
+/** Moves focus to the page heading after a client-side navigation (not on first load). */
+function useFocusOnNavigate(mainRef: React.RefObject<HTMLElement | null>) {
+  const { pathname } = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const heading = mainRef.current?.querySelector<HTMLElement>('[data-route-heading]');
+    (heading ?? mainRef.current)?.focus({ preventScroll: true });
+  }, [pathname, mainRef]);
+}
+
+function Shell() {
+  const { t, locale, setLocale } = useLocale();
+  const mainRef = useRef<HTMLElement>(null);
+  useFocusOnNavigate(mainRef);
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main">
+        {t('app.skip')}
+      </a>
+      <SiteHeader
+        appName={t('app.name')}
+        navLabel={t('nav.label')}
+        items={NAV.map((n) => ({ to: n.to, label: t(n.key) }))}
+        Link={AppLink}
+        langLabel={t('lang.label')}
+        locale={locale}
+        languages={LOCALES.map((code) => ({
+          code,
+          short: t(code === 'en' ? 'lang.en' : 'lang.vi'),
+          full: t(code === 'en' ? 'lang.en.full' : 'lang.vi.full'),
+        }))}
+        onLocaleChange={setLocale}
+      />
+      <main id="main" ref={mainRef} tabIndex={-1} className="app-main">
+        <Outlet />
+      </main>
+      <SiteFooter
+        label={t('footer.label')}
+        items={FOOTER.map((n) => ({ to: n.to, label: t(n.key) }))}
+        Link={AppLink}
+        note={t('footer.privacy')}
+      />
+      <ScrollRestoration />
+    </div>
+  );
+}
+
+export function createAppRouter() {
+  return createBrowserRouter([
+    { path: '/', Component: Shell, HydrateFallback: Loading, children: routes },
+  ]);
+}
