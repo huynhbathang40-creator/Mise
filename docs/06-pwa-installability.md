@@ -86,7 +86,8 @@ Use **vite-plugin-pwa** (Workbox) with `registerType: 'prompt'`:
 | `/api/insights` | NetworkOnly. Offline means template insights. |
 | `/api/worldbank` (public sample datasets) | **The single exception** (D16): StaleWhileRevalidate, see below |
 | `/api/agents/*` | NetworkOnly, never cached |
-| Supabase Auth routes (`/auth/v1/*` if rewritten) and the app's auth callback route | NetworkOnly, never cached, never a navigation fallback (see "Supabase Auth") |
+| `/auth/v1/*` (if the Netlify rewrite is adopted) and all of `/account/*` (`/account/callback`, `/account/confirm`, `/account/reset`, settled in docs/11 §2.2) | NetworkOnly or unrouted, never cached, never a navigation fallback (see "Supabase Auth") |
+| `/agents/*` (HTML navigations) | Never a navigation fallback; its data calls are `/api/agents/*` (NetworkOnly) |
 | Any other `/api/*` | Not handled by the service worker (no route = browser default network) |
 
 ### World Bank offline-cache exception (D16)
@@ -133,7 +134,7 @@ Hard rules:
   `**/*.{js,css,html,ico,png,svg,woff2,wasm}`.
 - **Build check (fails the build):** after `vite build`, read the generated `sw.js` / precache manifest and
   assert that every `*.wasm` and DuckDB worker file in `dist/` is listed, and that none of `/api/`,
-  `/auth/` or `/agents` data is. Also fail if the total precache size exceeds an agreed budget
+  `/auth/`, `/account` (including `account.html`) or `/agents` (including `agents.html`) entries is. Also fail if the total precache size exceeds an agreed budget
   (report the number). Prove the offline path with the Playwright test in `knowledge` example 02.
 - First-visit cost: the precache downloads the DuckDB bundle in the background on first load. It
   must not count against the first-load budget, and it must not block first paint (register the SW after load).
@@ -143,30 +144,49 @@ Hard rules:
 ## Supabase Auth on public pages (D17)
 
 Login, sign-up, forgot password and **Continue with Google** now appear on public pages, so the service
-worker must never interfere with auth. Everything in this section about Supabase's behaviour is
-**from memory unless marked verified**; the `supabase-auth-engineer` owns the details (docs/11).
+worker must never interfere with auth. Routes are settled (docs/11 §2.2, matching docs/ux/02): 
+**`/account/callback`** (Google return), **`/account/confirm`** (email confirmation link) and
+**`/account/reset`** (password reset link). The old `/auth/callback` placeholder is gone. Everything in this
+section about Supabase's and Workbox's behaviour is **memory unless marked verified**; the
+`supabase-auth-engineer` owns the details (docs/11, whose own Supabase claims are mostly `[unverified]` because
+supabase.com was blocked when it was written).
 
 Service worker rules:
-- Add to `navigateFallbackDenylist` (so the SPA `index.html` fallback never answers them):
-  `[/^\/api\//, /^\/auth\/v1\//, /^\/auth\/callback/]`. Add the app's own callback route
-  (the path chosen by `supabase-auth-engineer` and `frontend-engineer`; `/auth/callback` is a placeholder)
-  and `/auth/v1/*` only if the Netlify rewrite to Supabase is adopted (Vera's preferred fix, untested; see
-  docs/07, docs/08).
-- The callback URL carries a one-time `code` (PKCE flow) or tokens in the URL. A stale precached
-  `index.html` is fine for the SPA shell, but the **callback navigation must always reach the network
-  (or the fresh shell)** and the page must exchange the code once. Do not cache any response for
-  `/auth/*`, and do not add them to any runtime cache. Strip the `code` from the URL after exchange so it is
-  never in history, in Workbox cache keys, or in a shared link.
+- `navigateFallbackDenylist` (so the SPA `index.html` fallback never answers them), final list:
+  `[/^\/api\//, /^\/auth\/v1\//, /^\/account(\/|$)/, /^\/agents(\/|$)/]`.
+  `/account(\/|$)` covers `/account/callback`, `/account/confirm`, `/account/reset` and any later account
+  route, so a new route cannot be forgotten. `/auth/v1/` stays in the list even if the rewrite is never
+  adopted (harmless). Note this is the **navigation fallback** list only; it does not stop a precached
+  entry from matching, so `account.html` / `agents.html` must also be kept **out of the precache manifest**
+  (build check below).
+- Never-cache rules (runtime routes): none of `/api/*` (except the one D16 World Bank route), `/auth/v1/*`,
+  `/account/*` or `/agents/*` is ever added to a runtime cache or precache. `/api/agents/*`, `/api/insights`
+  and any other `/api/*` are NetworkOnly or unrouted. A cross-origin Supabase call (path B) stays
+  unrouted.
+- The callback, confirm and reset URLs carry one-time secrets: `code` (PKCE), or `token_hash` and `type` (docs/11
+  §2.4). A stale precached shell is not a problem in itself, but these navigations must **always reach the
+  network** (the denylist guarantees the fallback does not answer them) and the page must use the secret once.
+  Strip `code`, `token_hash` and `type` from the URL right after reading them (`history.replaceState`), so they
+  are never in history, in Workbox cache keys, in a shared link or in a `Referer`.
+- Consequence to accept: with these denylisted, opening `/account/*` **offline** gives the browser's offline
+  error, not the app. That is fine: every auth step needs the network anyway, and the in-app Account sheet
+  (opened from Settings, not a navigation) still shows the "You're offline" banner (ux/02). The core app is
+  unaffected.
 - The `/auth/v1/*` rewrite, if used, must be registered as `NetworkOnly` in the SW (or left unrouted), never
   served from cache. The Netlify `/* /index.html 200` catch-all must come after it, or it would swallow the
-  auth routes (see also docs/07 rewrite test).
+  auth routes (see also docs/07 rewrite test). Likewise `/account/*` must resolve to the `account.html` entry
+  (ADR 0003), not be eaten by the SPA catch-all.
 - If Supabase is called directly (no rewrite), requests go to the Supabase origin. The SW must not
   intercept cross-origin requests with a caching route; leave them unrouted.
 - Auth state must not make the core flow depend on the network: the app works offline without an account.
   Offline with a stored session, show the user as signed in from local state; token refresh simply waits
   until online.
-- Test (Playwright, mobile profiles): with the SW active and a stale shell, a navigation to the callback route
-  with a fake `code` hits the network handler and the app, and `caches` contain no `/auth` entries.
+- Test (Playwright, mobile profiles; to write in the build phase, not run yet): with the SW active and a stale
+  shell, navigations to `/account/callback?code=fake`, `/account/confirm?token_hash=x&type=email` and
+  `/account/reset?token_hash=x&type=recovery` each reach the server (assert the request is seen by a route
+  handler, the SW did not answer from cache) and the secret is gone from `location` after load; `caches`
+  contain no `/auth`, `/account` or `/agents` entries and, apart from the World Bank cache, no `/api` entries.
+  The pattern is the same as knowledge example 02 (offline shell passes, `/api/*` never served from cache).
 
 Installed PWA on iOS *(from memory, not verified on a device; QA/real-phone check needed)*:
 - The home-screen app has **storage separate from Safari** (see iOS caveats). A session created in
@@ -182,8 +202,58 @@ Installed PWA on iOS *(from memory, not verified on a device; QA/real-phone chec
   Plan: test on a real iPhone (installed app, iOS 16.4+ and latest), and if it fails, show a hint
   "Open in Safari to sign in with Google" and keep email + password working inside the app (it has no redirect).
 - Android installed PWAs (WebAPK) normally return OAuth redirects to the app when the URL is in scope
-  *(memory; verify on a Pixel)*. Keep the auth callback route inside `scope: "/"`.
-- The manifest `scope` and `start_url` must cover the callback route, or Android opens it in a browser tab.
+  *(memory; verify on a Pixel)*. Keep `/account/*` inside `scope: "/"`.
+- The manifest `scope` and `start_url` must cover `/account/callback`, `/account/confirm` and `/account/reset`,
+  or Android opens them in a browser tab. `scope: "/"` does.
+
+### How email links open relative to the installed app *(all memory, none verified on a device)*
+
+| Where the link is tapped | What opens | Consequence |
+|---|---|---|
+| **iPhone, installed app exists** (Mail, Gmail, any mail app) | The **default browser** (Safari), or the mail app's in-app browser. iOS does not hand in-scope links to a home-screen web app; the installed app is never the target | The link completes in Safari's storage. The installed app's storage is separate, so it does **not** see the new session. The user is signed in **in Safari only** |
+| **Android, WebAPK installed** | Often the installed app, because the URL is in scope (Chrome link capturing; depends on browser, mail app and OS version) | Same storage as where the flow started, so the PKCE case works. Not guaranteed; the mail app may open its own in-app tab |
+| **Desktop or another phone** | That device's browser | Works only with a `token_hash` link (docs/11 §2.4); a PKCE `?code=` link would fail there (no verifier) |
+| **Scanner or preview fetch** | A GET without a tap | Must not consume the token: the page verifies only after a tap (docs/11 §2.4) |
+
+So **the installed iOS app cannot rely on a link at all.** The `token_hash` link fixes "wrong browser" for the
+link itself (it signs the user in wherever it opens), but it signs in Safari, not the installed app. Hence the
+code path below.
+
+### "Enter the code from the email" for the installed iOS app (docs/11 §2.4 step 3, §5.3)
+
+Design, as the PWA side needs it (copy keys and UX are Wren's and Thu's; the verify calls are Tam's):
+
+1. The email carries two things: the `token_hash` link, and the typed code (`{{ .Token }}`, "Or type this code in
+   the Mise app").
+2. On S4 "Check your email" and on the sign-in, confirm and reset screens, when the app is **standalone**
+   (`navigator.standalone === true` or `display-mode: standalone`) **on iOS**, show **"Enter the code from the email"**
+   next to the message and **instead of** the "open it on this device" wording (ux/02 `account.check.signup`
+   would be false there; ask Wren/Thu for an iOS-standalone variant). In a normal browser tab, and on Android,
+   the link stays the primary path and the code is a secondary text link.
+3. The code field: one text input, `inputmode="numeric"`, `autocomplete="one-time-code"` (iOS offers the code from
+   the Mail notification or the keyboard's AutoFill suggestion *(memory; verify on a device)*), `autocapitalize="none"`,
+   no hard-coded length (docs/11: length and expiry are project settings). Paste works. The email address is kept
+   from the previous step, since `verifyOtp({ email, token, type })` needs it.
+4. Calls (docs/11 §2.4, `[pkg]` there): `verifyOtp({ email, token, type: 'email' })` to confirm sign-up, and
+   `verifyOtp({ email, token, type: 'recovery' })` for reset (then `PASSWORD_RECOVERY` and `updateUser({ password })`).
+   Both create the session **in the installed app's own storage**, which is the point.
+5. Errors: expired or used code maps to the same "link/code no longer works, send a new one" state as the link
+   (docs/11 `otp_expired`).
+6. Offline: the field is shown but verifying needs the network; show the S2 offline error and keep the typed
+   text. Nothing here touches the service worker, because `verifyOtp` is a call to `/auth/v1/verify`
+   (or the Supabase origin), which is unrouted or NetworkOnly.
+7. The SW needs **no special case** for the code path; it is plain in-page JS. The only SW requirement is that
+   the in-app Account sheet, which does not navigate, stays available from the precached shell.
+
+**Google on the installed iOS app** stays as already written above: it is a redirect and may return in Safari. Hint
+"Open in Safari to sign in with Google", plus email and password or the code, until a real-iPhone test
+(docs/11 test T11) says otherwise. This is the one flow that **cannot** be rescued by a code.
+
+Real-phone checklist to add to QA (none done yet): (a) installed iPhone app, request a sign-up email, tap the
+link in Mail, note where it opens and whether the installed app is signed in (expect: Safari only); (b) in the
+installed app type the code, confirm the session lands in the app; (c) same for reset; (d) Pixel with the WebAPK:
+does the link open the app; (e) link opened on a second device; (f) Mail Privacy Protection / a scanner does not
+burn the token before the tap.
 - `/agents` is in the same scope and uses the same session; the SW treats `/agents` HTML like any
   navigation (precached shell), while its API calls (`/api/agents/*`) stay NetworkOnly.
 
@@ -209,7 +279,10 @@ Installed PWA on iOS *(from memory, not verified on a device; QA/real-phone chec
 - vite-plugin-pwa with precached app shell and DuckDB-WASM, so the app is fully offline for local files.
 - `start_url: "/"` (D16); `lang` not set.
 - One caching exception under `/api/*`: public World Bank samples (D16). Nothing else, ever.
-- Auth routes (`/auth/v1/*` if rewritten, the app's callback route) are in `navigateFallbackDenylist` and never cached (D17).
+- Auth routes: `/account/callback`, `/account/confirm`, `/account/reset` (all of `/account/*`), `/auth/v1/*` and
+  `/agents/*` are in `navigateFallbackDenylist` and never cached (D17). The `/auth/callback` placeholder is retired.
+- Installed iOS app: email confirmation and reset use the typed code ("Enter the code from the email"), because
+  email links open in Safari, not the installed app. Google on iOS standalone stays unverified (hint + email).
 - Build fails if a DuckDB `.wasm` is missing from the precache.
 
 ## Verified vs memory
@@ -217,7 +290,14 @@ Installed PWA on iOS *(from memory, not verified on a device; QA/real-phone chec
 - **Verified from the knowledge folder (official docs, retrieved 2026-12-10):** installability fields, no
   `beforeinstallprompt` on iOS, `lang` not implemented, SW lifecycle, "never cache `/api/*`" rule.
 - **Memory (not verified here):** Workbox option names and defaults (2 MiB limit, `navigateFallbackDenylist`,
-  expiration plugin), all Supabase OAuth/session behaviour, iOS standalone OAuth behaviour, iOS cache quotas.
+  expiration plugin), all Supabase OAuth/session behaviour, iOS standalone OAuth behaviour, iOS cache quotas,
+  **where email links open on iOS and Android** (Safari vs installed app), `autocomplete="one-time-code"` on iOS,
+  and whether the denylist regexes match as intended (a unit test on the built `sw.js` should prove it).
+- **Read from docs/11 (not independently verified by me):** routes, `token_hash` links, typed code with
+  `verifyOtp`, the "verify only after a tap" rule. docs/11 labels these `[pkg]` (read in supabase-js 2.120.0)
+  or `[unverified]`; the cross-device and PKCE-in-PWA claims are `[unverified]` there too (its tests N27, T11).
+- **Not verified anywhere yet:** all device behaviour in "How email links open" and the code path. Needs a real iPhone
+  (installed, iOS 16.4+ and latest) and a Pixel; checklist above.
   To be confirmed during the Phase B build and on real phones. The knowledge folder has no Supabase or Workbox note;
   meta-agent should add one if we want these verified.
 - A custom Install button on Android (beforeinstallprompt) and an illustrated "Add to Home Screen"
@@ -237,5 +317,6 @@ Installed PWA on iOS *(from memory, not verified on a device; QA/real-phone chec
 - WebKit, storage policy updates: https://webkit.org/blog/14403/updates-to-storage-policy/
 - iOS 17.4 EU home-screen web apps reversal (discussion): https://www.reddit.com/r/webdev/comments/1b3ykxx/apple_says_ios_174_wont_remove_home_screen_web/
 - Supabase, PKCE flow (memory; see docs/11): https://supabase.com/docs/guides/auth
+- docs/11-supabase-auth.md §2.2 (routes), §2.4 (token_hash + code), §5.3 (email templates); docs/ux/02-optional-accounts.md S4, S6, S8, S9
 - Workbox, `navigateFallbackDenylist` and `maximumFileSizeToCacheInBytes` (memory; verify): https://developer.chrome.com/docs/workbox/modules/workbox-build
 - Lighthouse 12 removes the PWA category: https://developer.chrome.com/blog/lighthouse-12-0
