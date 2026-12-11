@@ -30,10 +30,11 @@ const conn = await db.connect();
   DuckDB's CSV sniffer detects the delimiter, quoting, header and types.
   **Also load an `all_varchar=true` copy** (or keep the raw strings) so we can *measure*
   type problems such as "12,5" or "N/A" instead of letting the sniffer hide them.
-- Excel: in the worker, `XLSX.read(arrayBuffer, {dense: true, cellDates: true})`, pick the sheet,
-  then `XLSX.utils.sheet_to_csv` → `db.registerFileText` → `read_csv`. Show a sheet picker when
-  there are several sheets, and detect header rows that are not on row 1. Messy exports often
-  have title rows.
+- Excel: in the worker, `XLSX.read(arrayBuffer, {dense: true, cellNF: true, cellText: false, cellDates: false, sheets: <chosen>})`,
+  pick the sheet, then Mise's own typed-cell writer (not `sheet_to_csv`) → `db.registerFileText` → `read_csv(..., all_varchar = true)`.
+  The writer exists so that DuckDB and Power Query's `Excel.Workbook` see the same values; see "Excel files: the SheetJS
+  export contract". Show a sheet picker when there are several sheets, and detect header rows that are not on row 1.
+  Messy exports often have title rows.
 - Arrow: `conn.insertArrowTable` requires the **same major `apache-arrow` version** DuckDB-WASM
   depends on (currently ^17). Otherwise inserts fail silently.
 
@@ -73,9 +74,9 @@ Additional checks per column (each kept as a named SQL snippet so "Show your wor
 | Missing (incl. pseudo-nulls) | `COUNT(*) FILTER (WHERE c IS NULL OR mise_trim(c) IN ('', 'NA', 'N/A', 'null', '-', '#N/A'))`. `mise_trim` is the one trim function defined under "Trim" below; the token list comes from the config file (exact-case match). |
 | Exact duplicate rows | `SELECT (SELECT count(*) FROM raw) - (SELECT count(*) FROM (SELECT DISTINCT * FROM raw))`. Do not use `count(DISTINCT (COLUMNS(*)))` or `hash(COLUMNS(*))`: `COLUMNS(*)` expands to one expression per column, not one per row (verified in `knowledge/data-profiling-engineer/examples/01-profile-messy-csv.mjs`). |
 | Key duplicates | Duplicates on an ID-like column (name matches `id|code|mã` and approx_unique ≈ count) |
-| Wrong type | On the varchar copy: share of non-missing values that do not parse in the column's dominant type. Numbers parse with the strict grammar under "Numbers" below, so `1,234.5` and `12,5` count as numbers, not as text. Dates parse if they fit any known format, in either day/month order, so the score never depends on a guessed order (see "Ambiguous dates"). Flag "mostly numeric stored as text", "decimal comma" and "mixed date formats". |
+| Wrong type | On the varchar copy: share of non-missing values that do not parse in the column's dominant type. Numbers parse with the strict grammar under "Numbers" below, so `1,234.5` and `12,5` count as numbers, not as text. Dates parse if they fit any known format, in either day/month order, so the score never depends on a guessed order (see "Ambiguous dates"); the date parse is the guarded one (`mise_year_ok(try_strptime(mise_trim(c), f))`: exactly 4-digit years, so `5/11/26` is not a date). Flag "mostly numeric stored as text", "decimal comma" and "mixed date formats". |
 | Inconsistent categories | `lower(mise_trim(c))` distinct count < raw distinct count, or any value with `c <> mise_trim(c)`: casing or whitespace variants |
-| Outliers | IQR rule: `q1 - 1.5*IQR`, `q3 + 1.5*IQR` (robust, explainable for Learn mode). **Always `quantile_cont(c::DOUBLE, ...)`**: on a DECIMAL column DuckDB returns a DECIMAL and rounds the interpolated quartile (measured: values 1.00, 1.01, 1.02, 1.03 give q25 `1.00` as DECIMAL(6,2) but `1.0075` as DOUBLE), which would move the fences and differ from Power Query. |
+| Outliers | IQR rule: `q1 - 1.5*IQR`, `q3 + 1.5*IQR` (robust, explainable for Learn mode). **Always `quantile_cont(c::DOUBLE, ...)`**: on a DECIMAL column DuckDB returns a DECIMAL and rounds the interpolated quartile (measured: values 1.00, 1.01, 1.02, 1.03 give q25 `1.00` as DECIMAL(6,2) but `1.0075` as DOUBLE), which would move the fences and differ from Power Query. A value is an outlier only if `c::DOUBLE < lo OR c::DOUBLE > hi` (strict; NULL stays NULL), with `lo = q1 - k*(q3 - q1)` and `hi = q3 + k*(q3 - q1)` in exactly this order of operations, the same as the M text in 04. DuckDB 1.4.3 interpolates a quantile as `lo*(1-f) + hi*f` (1200 of 1200 random quantiles bit-identical); the other textbook form `lo + f*(hi-lo)` differs in the last bit in 63 of 1200. |
 | Constant / empty columns | `approx_unique <= 1` |
 
 ## Data Health Score (0-100) (D12)
@@ -202,6 +203,27 @@ from interview 02 with D13 and D14 applied (trim with the `mise_trim` set, `Amou
 - The 3 existing examples in `knowledge/data-profiling-engineer/examples/` still pass
   (`node knowledge/_harness/run-all.cjs data-profiling-engineer`: 3/3).
 
+### Re-run 2: after the Power Query parity changes (2026-12-11)
+
+Same fixture, same engine (`@duckdb/duckdb-wasm` 1.32.0, headless Chromium), run again with the compile rules from
+"Parity with Power Query M" below: `mise_trim` read by the date and number parsers, the per-format year guard, the strict
+number grammar and the guarded integer cast, `QUALIFY row_number() ... ORDER BY _mise_row` for the exact dedupe, and the
+ID-like rule from this document (token split) instead of the demo's `/id|code|sku/i`. The profile's type check now uses the
+strict number grammar and the guarded date parse, so it is the check this document specifies.
+
+- **The score does not change: 86.1 before ("Needs a little prep") and 98.3 after ("Ready to cook").** Every row of the
+  table above is identical: 3 ÷ 112, 2 ÷ 16, 1 ÷ 7, 1 ÷ 30, 2 ÷ 3, 0 ÷ 7 before, and 3 ÷ 98, 0 ÷ 14, 0 ÷ 7, 2 ÷ 26, 0 ÷ 3, 0 ÷ 7
+  after. Penalty totals 13.875 and 1.6876. **No golden number moves**, so `score.json` and `score.after.json` for this fixture
+  keep the values in D12.
+- The cleaned table has 14 rows, in file order, and **every cell equals the previous compile's** (all 7 columns and the
+  `is_outlier_Amount` flag). Total Amount `10281.75` (`DECIMAL(6,2)`), 2 flagged outliers (48.00 and 9999.00), column types
+  `BIGINT, DATE, VARCHAR, VARCHAR, VARCHAR, BIGINT, DECIMAL(6,2), BOOLEAN`.
+- The number grammar (360 cases = 5 formats × whole or decimal × 36 values) and the date cases (58) gave 0 differences from the
+  JavaScript mirror of the M helpers, now run through the final macros. Trim: 28 of 29 equal. The one difference is a value
+  that starts with U+FEFF, which JavaScript's Arrow decoder strips when the value is read into the page, not a difference in
+  the trim set.
+- The 3 existing examples in `knowledge/data-profiling-engineer/examples/` still pass (3/3).
+
 Further golden cases, with the values measured on 2026-12-11, are in the D13 and D14 sections. Property tests: the
 score is always in 0-100, it never goes up when a count of affected data goes up, and the weights sum to 100.
 
@@ -213,16 +235,16 @@ changed cells highlighted (`EXCEPT` / anti-join on a row id added at load: `ROW_
 
 Default fixes (conservative, never destructive without showing):
 
-| Issue | Default step | DuckDB SQL |
+| Issue | Default step | DuckDB SQL (names are the macros in "Recipe compile rules") |
 |---|---|---|
 | Whitespace | `trim` | `mise_trim(c)` (leading and trailing whitespace only; set under "Trim") |
 | Pseudo-nulls | `nullify_tokens` | `CASE WHEN mise_trim(c) IN (...) THEN NULL ELSE c END` |
-| Text numbers / decimal comma / thousands separators | `cast` | strip by the detected or confirmed number format, then `BIGINT` only if every value is whole, else `DECIMAL(p,s)` (see "Numbers") |
-| Text dates | `parse_date` | `try_strptime(c, [<formats>])::DATE`, after the user confirmed any ambiguous day/month order (see "Ambiguous dates") |
-| Exact duplicate rows | `dedupe` | `SELECT DISTINCT * EXCLUDE (_mise_row) ...` |
-| Category variants | `standardize_case` | `upper(mise_trim(c))` or a mapping table |
-| Missing numeric | `fill` (median) *or flag only* | `COALESCE(c, median)`, opt-in because filling can bias analysis (explained in Learn mode) |
-| Outliers | `flag` (add `is_outlier_c`) by default. `cap` is opt-in. | fences from `quantile_cont(c::DOUBLE, ...)`; cap is `LEAST(GREATEST(c::DOUBLE, lo), hi)` |
+| Text numbers / decimal comma / thousands separators | `cast` | `mise_num_<label>(c)` strips by the detected or confirmed number format, then `mise_whole(...)` (BIGINT) only if every value is whole, else `TRY_CAST(... AS DECIMAL(p,s))` (see "Numbers") |
+| Text dates | `parse_date` | `COALESCE(mise_year_ok(try_strptime(mise_trim(c), f1)), mise_year_ok(try_strptime(mise_trim(c), f2)), ...)::DATE`, after the user confirmed any ambiguous day/month order (see "Ambiguous dates") |
+| Exact duplicate rows | `dedupe` | `SELECT * FROM prev QUALIFY row_number() OVER (PARTITION BY <all data columns> ORDER BY _mise_row) = 1 ORDER BY _mise_row` (keeps the first row in file order, like `Table.Distinct`) |
+| Category variants | `standardize_case` | `mise_upper(c)` = `upper(mise_trim(c))` except that `ß` stays `ß` (see "Upper case and ß") or a mapping table |
+| Missing numeric | `fill` (median) *or flag only* | `COALESCE(c::DOUBLE, quantile_cont(c::DOUBLE, 0.5))`; the column becomes `DOUBLE`. Opt-in because filling can bias analysis (explained in Learn mode) |
+| Outliers | `flag` (add `is_outlier_c`) by default. `cap` is opt-in. | fences from `quantile_cont(c::DOUBLE, ...)`; flag is `c::DOUBLE < lo OR c::DOUBLE > hi`; cap is `CASE WHEN c IS NULL THEN NULL ELSE LEAST(GREATEST(c::DOUBLE, lo), hi) END`, and the column becomes `DOUBLE` |
 
 ## Ambiguous dates (D13)
 
@@ -293,10 +315,18 @@ format in **either** order, so the score is the same before and after the user a
 ```
 - `value`: `"dmy"` or `"mdy"`, or `"none"` when no numeric date was seen. `source`: `"user"` (the user chose),
   `"evidence"` (proof in the file, not overridden) or `"none_needed"`. `evidence` is counts only, never values.
-- The SQL emitter writes `try_strptime("Order Date", ['%Y-%m-%d','%d/%m/%Y','%b %d %Y'])::DATE`. Single-digit
-  parts parse (`5/1/2026` with `%d/%m/%Y` is 5 January; measured). The M emitter (BI Expert) maps the same
-  list, in the same order, to `Date.FromText` formats.
-- **Recipe validation (zod) rejects**: (1) a numeric day/month format in `formats` with no `day_month_order`;
+- The SQL emitter writes, for each format in order, `mise_year_ok(try_strptime(mise_trim("Order Date"), '<format>'))`,
+  joined with `COALESCE(...)` and cast `::DATE` (the exact text is in "Recipe compile rules"). Single-digit
+  parts parse (`5/1/2026` with `%d/%m/%Y` is 5 January; measured). Two guards make it match Power Query (docs/04 section 5):
+  the input is read through `mise_trim` (`try_strptime` accepts ASCII spaces at the ends but not U+00A0, U+3000 or
+  U+202F; measured: `5/11/2026` + NBSP is NULL with the plain call and `2026-11-05` through `mise_trim`), and the year must be
+  exactly 4 digits (`try_strptime` accepts 1 to 4 digits, so plain SQL reads `5/11/26` as year 0026 and `5/11/0000` as
+  1 BC; `mise_year_ok` keeps only years 1000 to 9999, measured on 16 inputs). The guard is per format, not around the
+  list, because the M helper tries each format on its own, so a value rejected by one format can still match a later one.
+  The M emitter is specified in docs/04 section 5.2, not as `Date.FromText`.
+- **Recipe validation (zod) rejects**: (0) a format outside the token subset `%d %m %Y %b %B`, literal characters and the
+  space (so `%y`, `%H`, `%j` and friends throw, as in the M emitter), and a format with no `%Y` (the year guard needs it);
+  (1) a numeric day/month format in `formats` with no `day_month_order`;
   (2) a `day_month_order` that disagrees with the `formats` (`dmy` with only `%m/%d/%Y`);
   (3) both `%d/%m/%Y` and `%m/%d/%Y` in one `formats` list. The third one is a silent guess: `try_strptime` with a list
   returns the first match, so `05/11/2026` is read as 5 November with `['%d/%m/%Y','%m/%d/%Y']` and as 11 May
@@ -334,7 +364,7 @@ currency signs or codes, `%`, parentheses for negatives, exponents (`1e3`; DuckD
 |---|---|---|---|
 | `en` | `,` | `.` | US, UK, most exports |
 | `eu` | `.` | `,` | Vietnamese, German, Spanish |
-| `space` | space, U+00A0 or U+202F | `,` | French-style exports |
+| `space` | space U+0020, U+00A0 or U+202F (any of the three, mixed in one value is allowed) | `,` | French-style exports |
 | `apostrophe` | `'` | `.` | Swiss |
 
 Removing the separators, for a chosen format: delete the group character, then turn `D` into `.` (in this order,
@@ -344,7 +374,14 @@ and is counted, never "repaired".
 ```sql
 -- en:   CASE WHEN regexp_full_match(v, '[+-]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?')  THEN replace(v, ',', '') END
 -- eu:   CASE WHEN regexp_full_match(v, '[+-]?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?')  THEN replace(replace(v, '.', ''), ',', '.') END
+-- space: CASE WHEN regexp_full_match(v, '[+-]?(\d{1,3}([ \x{a0}\x{202f}]\d{3})+|\d+)(,\d+)?')
+--             THEN replace(regexp_replace(v, '[ \x{a0}\x{202f}]', '', 'g'), ',', '.') END
+-- v is always mise_trim(c): the grammar rejects padding, so the cast reads the trimmed value, with or without a trim step.
 ```
+The `space` group is the character class `[ \x{a0}\x{202f}]`, in the grammar and in the strip (`'g'`, because a value can have
+several groups). `replace(v, ' ', '')` alone is wrong: it leaves `1<NBSP>234,5` as NULL (measured). Measured on 11 values:
+`1 234,5`, `1<NBSP>234,5`, `1<U+202F>234,5` and `1<NBSP>234<U+202F>567` read; `1  234` (two spaces), `12 34`, `1 23,4`
+and `1<U+2009>234` (thin space) are NULL.
 
 ### Detecting the format (named check `number_format`, per column)
 
@@ -379,14 +416,26 @@ the user can force the cast, and then the count of values that become NULL is sh
 
 On the stripped, canonical text `v`:
 1. **Whole numbers only if all are whole.** `bool_and(regexp_full_match(v, '[+-]?\d+(\.0+)?'))`. Then the column becomes
-   `BIGINT` (`CAST(regexp_replace(v, '\.0+$', '') AS BIGINT)`), or `DECIMAL(p,0)` when a value has more than 18 digits
-   (`TRY_CAST('12345678901234567890' AS BIGINT)` is NULL in DuckDB), and stays text beyond 38 digits.
+   `BIGINT` through the **guarded** cast (macro `mise_whole`, below), or `DECIMAL(p,0)` when a value has more than 18
+   digits (`TRY_CAST('12345678901234567890' AS BIGINT)` is NULL in DuckDB), and stays text beyond 38 digits.
    `2.0` and `5.00` are whole; `2.5` is not.
 2. **Anything else stays decimal:** `DECIMAL(p,s)` with `s` = the most fractional digits in any value (trailing zeros count),
    `p` = the most integer digits + `s`, capped at 38. `25.50, 12, 9999.00` gives `DECIMAL(6,2)`; `2, 2.5` gives `DECIMAL(2,1)`.
    Because `s` is the largest scale in the data, no value is ever rounded. Beyond 38 digits the column stays text and is flagged.
 3. **Never use DuckDB's own rounding.** `TRY_CAST('2.5' AS BIGINT)` is `3` in DuckDB (measured), where Power Query's
    whole-number conversion gives 2; that is the mismatch D14 removes. Mise never casts a non-whole value to an integer type.
+   The integer cast is therefore always
+   `TRY_CAST(CASE WHEN regexp_full_match(v, '[+-]?\d+(\.0+)?') THEN regexp_replace(v, '\.0+$', '') END AS BIGINT)`
+   (macro `mise_whole(v)`, `v` = the canonical text from `mise_num_<label>`). Measured on 17 values: `2.5`, `12.50`, `0.5`,
+   `-2.5`, `1.`, `.5` give NULL (plain `TRY_CAST` gives 3, 13, 1, -3, 1, 1); `2.0`, `5.00`, `1.0000`, `+5`, `-0`, `-3`,
+   `9223372036854775807` read as whole. It must be `TRY_CAST`: a plain `CAST` of `9223372036854775808` throws a Conversion
+   Error and would abort the whole step. **How this meets the per-file rule (ADR 0007, change two):** the engine measures
+   wholeness on every file *before* it compiles an `integer` step (replay rule 7). If every non-missing value is whole it
+   compiles `mise_whole`; if not, it compiles the **effective step**, `decimal` with the widened `precision` and `scale`, and
+   reports the change, so `2.5` is kept. The guard is what runs when the user forces the cast on a non-whole column: the
+   non-whole values become NULL, are counted, and are never rounded. `recipe.sql` is compiled from the effective steps for the file at
+   hand. Power Query's M, as docs/04 5.2 writes it, gives `null` for `2.5` and does not branch, so on a non-whole file
+   `recipe.sql` (DECIMAL) and `recipe.pq` (null) differ. That is an open item for the BI Expert and the owner (see "Open items").
 4. **Leading zeros mean a code, not a number.** If any value matches `[+-]?0\d+` (`00123`), the column is left as text.
    `TRY_CAST('007' AS BIGINT)` is `7` (measured), which would silently destroy the code.
 5. Quartiles and fences cast to `DOUBLE` (see the outlier check). Sums stay `DECIMAL` (`sum` gives `DECIMAL(38,2)`).
@@ -447,8 +496,161 @@ Keeping the macro in the SQL file means "Show your work" prints one short call p
 **For M** (BI Expert): pass the same set as the second argument, `Text.Trim(x, {" ", "#(tab)", "#(lf)", ...})`,
 if `Text.Trim` accepts a list of characters as its second argument (from memory; **not verified**, because Microsoft Learn was not reachable from this environment, so BI1 must check the reference page). It must not rely on the default.
 
+**Every parser reads the trimmed value.** `parse_date` and `cast` apply `mise_trim` to their input themselves, whether or not
+the recipe has a `trim` step for that column, because the Power Query helpers do the same (`MiseTrim` inside `MiseDate` and
+`MiseNumber`). Measured on 8 padded dates: the plain `try_strptime` parses ASCII space, tab and newline padding, and returns NULL for
+U+00A0, U+3000 and U+202F at either end (and for an inner `5/ 11/2026`, which is NULL either way); through `mise_trim` all of the
+padded ones parse to `2026-11-05`.
+
 Related: `nullify_tokens` compares the **trimmed** value against the token list, and the "inconsistent categories" and
 "padded text" checks use the same `mise_trim`, so a value the trim step changes is exactly a value the profile flagged.
+
+## Upper case and ß (`standardize_case`)
+
+**Measured (DuckDB 1.4.3 `upper`, 24 characters tried):** it uses single-character case mapping. For the 17 characters where
+JavaScript's `toUpperCase()` also gives one character, the results are equal (Vietnamese `đ ư ơ ă ễ ố ẹ`, `ÿ`, `µ` to U+039C,
+`ı` to `I`, `ſ` to `S`, `ǆ` to `Ǆ`, `ς` to `Σ`, `İ`). For the 7 where JavaScript gives several letters, DuckDB leaves `ŉ`, `ǰ`, `ΐ`,
+`ﬁ` and `ﬀ` unchanged and maps `ᾳ` to `ᾼ`, and it turns **`ß` into `ẞ` (U+1E9E, capital sharp s)**, the one that matters. .NET-style upper casing, which Power Query's
+`Text.Upper` probably uses, keeps `ß` **[memory; not verified, Power BI Desktop and Microsoft Learn were not reachable]**.
+JavaScript gives `SS`.
+
+**Proposed rule (owner question below): `standardize_case` to upper keeps `ß` as `ß`.** Reasons: it matches the likely M result with no
+extra M code, and it adds no `ẞ`, a character some fonts lack **[memory]**. The macro uppercases the text between the `ß` characters and puts `ß` back, so a `ẞ`
+already in the data is not touched (the simpler `replace(upper(x), 'ẞ', 'ß')` would turn an existing `ẞ` into a lower-case
+`ß`; measured on `STRAẞE`):
+
+```sql
+CREATE OR REPLACE MACRO mise_upper(x) AS
+  array_to_string(list_transform(string_split(mise_trim(x), 'ß'), s -> upper(s)), 'ß');
+-- 'Straße' -> 'STRAßE'; 'STRAẞE' stays 'STRAẞE'; 'ß' -> 'ß'; '  Hà Nội ' -> 'HÀ NỘI'; NULL -> NULL
+```
+
+If QA finds that Power Query returns `ẞ`, the alternative is the other direction (SQL keeps DuckDB's `upper`, M adds
+`Text.Replace(..., "ß", "ẞ")`); it is a one-line change to the macro and a golden update, nothing else. Until the owner
+answers and QA runs the M side, the emitter flags any `standardize_case` column that contains `ß` or `ẞ`. The 24 measured
+characters are a QA vector list for the same check on the M side.
+
+## Parity with Power Query M: the seven proposals in docs/04 section 5.4
+
+Every item was run in real DuckDB-WASM (1.32.0, headless Chromium, 2026-12-11) before it was adopted. "Adopted" means this
+document's SQL and compile rules changed. All seven are adopted; one (3) with a change and an open conflict.
+
+| # | Proposal | Verdict | Reason and measurement | Where |
+|---|---|---|---|---|
+| 1 | `parse_date` and `cast` read `mise_trim(c)` | **Adopted** | Plain `try_strptime` returns NULL for NBSP, U+3000 and U+202F padding (3 of 3 tried); through `mise_trim` all parse. M trims inside its helpers, so SQL must too when the recipe has no `trim` step. | Trim; Numbers; compile rules |
+| 2 | Year guard per format (4 digits, at least 1000) | **Adopted** | Plain SQL reads `5/11/26` as 0026-11-05, `5/11/226` as 0226, `5/11/0000` as 1 BC, `Nov 4 26` as 0026; guarded: NULL for all of them, and `5/11/1000`, `5/11/9999`, `29/02/2028` still parse. 02 already said two-digit years are not read. Per format, not per list, to match the M helper. The same guard is used in the profiling type check and the zod rules. | Ambiguous dates; compile rules |
+| 3 | Guarded BIGINT cast | **Adopted, with `TRY_CAST` and a stated limit** | `2.5` gives NULL instead of 3 (5 of 5 non-whole values tried, and the malformed `1.` and `.5` too). `TRY_CAST`, not `CAST`, because a plain `CAST` of a 19-digit value throws. It does not replace the per-file branch of ADR 0007: the engine measures wholeness first and widens to `decimal` (D14a). So M (null) and SQL (decimal) still differ on a non-whole replay file until the M side branches too. | Numbers, cast rule 3; Open items |
+| 4 | `space` group is the class `[ \x{a0}\x{202f}]` | **Adopted** | `replace(v, ' ', '')` leaves NBSP and U+202F groups as NULL. The class reads all three; two spaces in a row, thin space U+2009 and a bad group size are still NULL. | Numbers |
+| 5 | `DOUBLE` after fill and cap; median by `quantile_cont(c::DOUBLE, 0.5)` | **Adopted** | `median(c)` and `quantile_cont(c, 0.5)` on `DECIMAL(6,2)` return `DECIMAL(6,2)` and round: values 1.00, 1.01, 1.02, 1.03 give 1.01, but the double median is 1.015 (what `List.Percentile(..., 0.5, ExcelInc)` returns). The median of a `BIGINT` column is a `DOUBLE` (2.0 in the test), so a filled integer column becomes `DOUBLE`; that change is shown to the user. **Bug found in 02's old cap text:** `LEAST(GREATEST(c, lo), hi)` turns a NULL into `lo` (`LEAST` and `GREATEST` skip NULL: 6.5 instead of NULL, measured); the cap now has an explicit `CASE WHEN c IS NULL`. | Auto-Clean; compile rules |
+| 6 | Strict flag comparison | **Adopted** (already the behaviour; now specified) | With `{0, 4, 4, 4, 8}` the fences are 4 and 4: the strict flag marks only 0 and 8, `<=`/`>=` would also mark the three 4s. NULL value gives NULL flag. The fence arithmetic order is fixed to the M text. | Profiling; compile rules |
+| 7 | Key dedupe keeps the first row by `_mise_row` | **Adopted, and extended to the exact dedupe** | `PARTITION BY key ORDER BY _mise_row` keeps the first row, NULL keys form one group like `Table.Distinct`, keys are case-sensitive. Without `ORDER BY _mise_row` the output order is not the file order (8,211 order inversions in 20,011 rows on a 200,000-row table), and `SELECT DISTINCT *` is not ordered either (5 inversions in 200,000, not guaranteed). Cost: 104 ms against 34 ms for `DISTINCT` on 200,000 rows with two columns. Requires `_mise_row` to be carried through every step. | compile rules |
+
+### Recipe compile rules (SQL)
+
+`recipe.sql` starts with these macros, once. Each name is what "Show your work" prints, so a step stays one short call. `<label>`
+is the number format label (`none`, `en`, `eu`, `space`, `apostrophe`).
+
+```sql
+CREATE OR REPLACE MACRO mise_trim(x) AS regexp_replace(x, '^[<25 code points>]+|[<25 code points>]+$', '', 'g');   -- see "Trim"
+CREATE OR REPLACE MACRO mise_year_ok(t) AS CASE WHEN year(t) BETWEEN 1000 AND 9999 THEN t END;
+CREATE OR REPLACE MACRO mise_num_en(x) AS CASE WHEN regexp_full_match(mise_trim(x), '<en grammar>') THEN replace(mise_trim(x), ',', '') END;
+-- mise_num_none, _eu, _space, _apostrophe: the same shape, grammar and strip from "Numbers" (emitted only if a step uses them)
+CREATE OR REPLACE MACRO mise_whole(v) AS TRY_CAST(CASE WHEN regexp_full_match(v, '[+-]?\d+(\.0+)?')
+                                                     THEN regexp_replace(v, '\.0+$', '') END AS BIGINT);
+CREATE OR REPLACE MACRO mise_upper(x) AS array_to_string(list_transform(string_split(mise_trim(x), 'ß'), s -> upper(s)), 'ß');
+```
+
+Rules for every step:
+
+1. **`_mise_row` is a hidden first column of `step_0` and is carried through every step** (it is in every `SELECT` list and in
+   `prev.*`). It is the file order. It is dropped only in the export and in the before/after profile. Steps that only
+   rewrite columns keep row order by themselves (DuckDB `preserve_insertion_order`); `dedupe` and any step that can
+   reorder ends with `ORDER BY _mise_row`, and the final export is `ORDER BY _mise_row`.
+2. **Per-op SQL** (`c` is the quoted column, `prev` the previous step table):
+
+| Op | Step body |
+|---|---|
+| `trim` | `SELECT ..., mise_trim(c) AS c, ... FROM prev` |
+| `nullify_tokens` | `CASE WHEN mise_trim(c) IN (<tokens>) THEN NULL ELSE c END` |
+| `standardize_case` (upper) | `mise_upper(c)` |
+| `parse_date` | `COALESCE(mise_year_ok(try_strptime(mise_trim(c), 'f1')), mise_year_ok(try_strptime(mise_trim(c), 'f2')), ...)::DATE` |
+| `cast` to `integer` | `mise_whole(mise_num_<label>(c))` |
+| `cast` to `decimal` | `TRY_CAST(mise_num_<label>(c) AS DECIMAL(p,s))` |
+| `dedupe` (all columns or key) | `SELECT * FROM prev QUALIFY row_number() OVER (PARTITION BY <columns, or every column except _mise_row> ORDER BY _mise_row) = 1 ORDER BY _mise_row` |
+| `flag_outliers` | `WITH f AS (SELECT quantile_cont(c::DOUBLE, 0.25) AS q1, quantile_cont(c::DOUBLE, 0.75) AS q3 FROM prev) SELECT prev.*, (c::DOUBLE < q1 - k*(q3-q1) OR c::DOUBLE > q3 + k*(q3-q1)) AS "is_outlier_<c>" FROM prev, f ORDER BY _mise_row` |
+| `cap_outliers` | the same `f`, then `SELECT prev.* REPLACE (CASE WHEN c IS NULL THEN NULL ELSE LEAST(GREATEST(c::DOUBLE, q1 - k*(q3-q1)), q3 + k*(q3-q1)) END AS c) FROM prev, f ORDER BY _mise_row` |
+| `fill` (median) | `WITH m AS (SELECT quantile_cont(c::DOUBLE, 0.5) AS med FROM prev) SELECT prev.* REPLACE (COALESCE(c::DOUBLE, med) AS c) FROM prev, m ORDER BY _mise_row` |
+
+3. **`fill` and `cap` always produce a `DOUBLE` column**, whatever the input type (`BIGINT` and `DECIMAL` included), because a
+   median or a fence can have more decimals than the input has, and Power Query's column is `type number`. Learn mode and the
+   step card say "this column is now a decimal number". The quartiles and the median are always taken on `c::DOUBLE`
+   (see the outlier check: on a `DECIMAL` column DuckDB rounds them).
+4. **A column with no values** gives NULL fences and a NULL median; `fill` and `cap` then leave it NULL and the column is `DOUBLE`
+   (measured on a one-row all-NULL table).
+5. Steps compile from the **effective** recipe for the file (replay rule 7): the engine's per-file measurements (wholeness,
+   widened `precision` and `scale`, number-format fit, date-order check) happen before compile, and `recipe.sql` shows the
+   effective steps.
+
+Verified in the same run: a `fill` / `cap` / key `dedupe` round trip on an 8-row table with a column named `Am "x"` (quote in
+the name): types `DOUBLE`, `DOUBLE`, `BIGINT` (key dedupe leaves the type alone), 8 → 7 rows, the NULL stays NULL in the cap,
+`fill` gives 12 (the median of 10, 11, 12, 13, 500, -400, 99 is 12).
+
+## Excel files: the SheetJS export contract
+
+D14 wants SQL and M to give the same cells. For XLSX the two engines do not read the same thing: Power Query's
+`Excel.Workbook` returns **typed cells** (numbers, dates, logicals, text), and `sheet_to_csv` returns **formatted text**, the
+text Excel would show. Measured on one workbook, `sheet_to_csv` (default, or `cellDates: true`) wrote `$1,234.50`, `26%`,
+`11/6/26` (an ambiguous 2-digit year), `05/11/2026`, `1.00E+21`, `1.23457E+17` (digits lost: the cell holds
+`123456789012345680`) and `1e-7.0000000`. With `rawNumbers: true` the numbers are exact, but a date comes out as its serial
+number (`46331`). So Mise does not use `sheet_to_csv` for Excel. It reads the sheet with the options below and writes the CSV
+itself from the cell type.
+
+**Read options** (SheetJS 0.18.5 measured; 0.20.3 is the pinned production version, and `cdn.sheetjs.com` was blocked here, so
+re-run the check when it is vendored; the option names are the same in its docs):
+`XLSX.read(buf, {dense: true, cellDates: false, cellNF: true, cellText: false, cellFormula: false, cellStyles: false, sheets: <chosen>})`.
+- `cellDates: false`: dates stay numbers (serials) plus their format string `z`. Mise converts them itself with
+  `XLSX.SSF.is_date(z)` and `XLSX.SSF.parse_date_code(v, {date1904})`, with no time zone anywhere. `cellDates: true` produces JS
+  `Date` values, and a time zone mistake there moves a date by a day.
+- `cellNF: true` keeps `z`; `cellText: false` skips building the display text `w` (not used), which saves memory.
+- Dense sheets: in 0.20 the cells are in `ws['!data']`; in 0.18.5 the sheet object itself is the array. The writer accepts both.
+
+**Cell to text** (the typed-cell writer, one function):
+
+| SheetJS cell | Text written | Power Query sees |
+|---|---|---|
+| `t: 's'` | the string as is (padding kept); `""` becomes NULL | text |
+| `t: 'n'`, date format | `YYYY-MM-DD`; with a time of day `YYYY-MM-DD HH:MM:SS` (date1904 workbooks respected; serial 60 gives `1900-02-29`, which no format parses) | date or datetime |
+| `t: 'n'`, other | the shortest digits that round-trip the double, **never an exponent** (`1e-7` is `0.0000001`, `1e21` is `1000000000000000000000`), `-0` is `0` | number |
+| `t: 'b'` | `true` or `false` (lower case, what M's `Text.From` gives **[memory]**) | logical |
+| `t: 'e'` (error cell) | NULL, counted and reported ("N cells hold an Excel error") | error value |
+| empty, `t: 'z'`, formula without a cached value | NULL | null |
+
+**CSV rules.** Every non-NULL field is quoted and `"` is doubled; NULL is an unquoted empty field; rows end with `\n`. DuckDB reads
+this with `read_csv(..., header = true, all_varchar = true)`; quoted multi-line text, padding and `00123` survive, a quoted `""`
+and an unquoted empty field both become NULL (measured; M gets the same through its `Empty To Null` step). Blank rows are **kept** (do not
+pass `blankrows: false`): `Excel.Workbook` returns them, and dropping them would change the row count. Hidden rows and columns
+are kept. A merged range has its value in the top-left cell only, on both sides.
+
+**Header handling.**
+- `source.header_row` (1-based, from header detection or the user) is the first row written; rows above it are skipped. M does
+  the same with `Table.Skip(Sheet, header_row - 1)` before `Table.PromoteHeaders`.
+- Header text is the same cell conversion (a numeric header `2024` is `2024`). A **blank header** is named `Column<n>` (`n` =
+  1-based position) and a **repeated header** gets `.1`, `.2`, ... (`Amount`, `Amount.1`), which is what `Table.PromoteHeaders`
+  does **[memory; QA to verify in Power BI Desktop]**. Both are also counted as structure problems in the score, because they
+  hide a real problem, and `Check Columns` in M stops loudly if the names differ.
+
+**What still differs, and is flagged, not hidden:** (a) a time of day: M passes a datetime through `DateTime.Date`, while SQL
+gets `YYYY-MM-DD HH:MM:SS`, which no v1 date format reads (times are out of scope), so the column is reported as unparsed;
+(b) the displayed scale: a cell shown as `25.50` holds `25.5`, so the measured `DECIMAL` is `(p,1)` not `(p,2)` (values are
+equal); (c) serial 60 and 1900 leap-year dates; (d) cells whose used range differs (trailing formatted-empty rows); (e) the M
+side of header de-duplication. All are in the QA manual list with an XLSX golden fixture.
+
+**The date-order question for Excel.** A typed date cell is written in ISO, so it is never ambiguous and needs no D13 answer;
+the detection (`date_order`) sees only text cells, and if every numeric date is ISO the verdict is `none_needed`.
+
+**Measured cost** (20,000 rows by 8 columns, 5.7 MB workbook, headless Chromium on a desktop): read with these options 270 ms
+(351 ms with the defaults), the writer 37 ms, a 1.4 MB CSV. Not measured on a phone. The writer is a single pass over the
+sheet; the 10 MB mobile limit (D8) is still the guard for memory.
 
 ## Cleaning Recipe (replayable)
 
@@ -492,28 +694,33 @@ Replay rules:
    no older shape to migrate; ADR 0007 owns the final contract).
 6. **Confirmed choices are replayed, never re-guessed.** Replay re-checks each `parse_date` and `cast` column against
    the recorded order and number format. Contradicting data stops the run with a confirm screen (see "Ambiguous dates"
-   and "Numbers"). `recipe.sql` starts with the `mise_trim` macro.
+   and "Numbers"). `recipe.sql` starts with the macros listed in "Recipe compile rules (SQL)".
+7. **Measure the file, then compile.** Before the first step compiles, the engine measures what depends on the file: for each
+   `integer` cast whether every non-missing value is whole (if not, the step is compiled as `decimal` with widened `precision`
+   and `scale`, ADR 0007 change two, and the change is shown); the number-format fit; the date-order check. The compiled SQL
+   shows the effective steps.
 
 ## Translating a recipe to Power Query M
 
 The export is a single `let ... in` query the user pastes into **Power Query → Advanced Editor**.
-Each step becomes one named M step. Mapping:
+Each step becomes one named M step. **docs/04 section 5 is the source of truth for the M text**; this table is the summary
+and is kept in step with it. Mapping:
 
 | Recipe op | Power Query M |
 |---|---|
 | source csv | `Source = Csv.Document(File.Contents(FilePath), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]), Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true])` |
-| source xlsx | `Source = Excel.Workbook(File.Contents(FilePath), null, true), Sheet = Source{[Item="Sheet1",Kind="Sheet"]}[Data], Promoted = Table.PromoteHeaders(Sheet, [PromoteAllScalars=true])` |
-| trim | `Table.TransformColumns(prev, {{"Customer", each Text.Trim(_, <the 25-character set>), type text}, ...})`. Must pass the set explicitly, as in "Trim" (BI1 to confirm the signature). |
+| source xlsx | `Source = Excel.Workbook(File.Contents(FilePath), null, true), Sheet = Source{[Item="Sheet1",Kind="Sheet"]}[Data], Skipped = Table.Skip(Sheet, header_row - 1), Promoted = Table.PromoteHeaders(Skipped, [PromoteAllScalars=true])`. The SQL side reads the same cells through the typed-cell writer in "Excel files: the SheetJS export contract". |
+| trim | `Table.TransformColumns(prev, {{"Customer", MiseTrim, type text}, ...})` where `MiseTrim` passes the 25-character set to `Text.Trim` as a list (docs/04 5.2). The default trim is never used. |
 | nullify_tokens | `Table.ReplaceValue(prev, "N/A", null, Replacer.ReplaceValue, {"Col"})` (one per token) |
-| parse_date | One `Date.FromText` attempt per entry of `formats`, in order, with the format string mapped from the `strptime` pattern. The order comes from `day_month_order`, **not** from a culture shortcut (a culture silently picks day-first or month-first, which D13 forbids). BI1 owns the exact M. |
-| cast | Strip by `number_format` with the strict grammar, then integer only if `to` is `integer`, else a decimal number. No culture shortcut (BI1 owns the M; see "Numbers" for the parity notes). |
+| parse_date | `MiseDate`: one helper attempt per entry of `formats`, in order, mirroring `strptime` for the token subset (no `Date.FromText`, no culture; docs/04 5.2). It trims first and requires a 4-digit year of 1000 or more, like `mise_trim` and `mise_year_ok`. The order comes from `day_month_order`. |
+| cast | `MiseNumber`: trim, strip by `number_format` with the strict grammar, then integer only if `to` is `integer`, else a decimal number. No culture shortcut (docs/04 5.2; see "Numbers" for the parity notes and the open integer-branch item). |
 | dedupe (all columns) | `Table.Distinct(prev)` |
-| dedupe (key) | `Table.Distinct(prev, {"Order ID"})` |
-| standardize_case | `Table.TransformColumns(prev, {{"Region", Text.Upper, type text}})` |
-| fill (median) | `Median = List.Median(List.RemoveNulls(prev[Amount])), Filled = Table.ReplaceValue(prev, null, Median, Replacer.ReplaceValue, {"Amount"})` |
+| dedupe (key) | `Table.Distinct(Table.Buffer(prev), {"Order ID"})`; keeps the first row, like `QUALIFY row_number() OVER (PARTITION BY key ORDER BY _mise_row) = 1` (that `Table.Distinct` keeps the first row is **[memory]**; QA checks it) |
+| standardize_case | `Table.TransformColumns(prev, {{"Region", each if _ is text then Text.Upper(MiseTrim(_), "en-US") else _, type text}})`, with the `ß` rule from "Upper case and ß" once the owner and QA settle it |
+| fill (median) | `Median = List.Percentile(List.RemoveNulls(prev[Amount]), 0.5, [PercentileMode = PercentileMode.ExcelInc]), Filled = Table.ReplaceValue(prev, null, Median, Replacer.ReplaceValue, {"Amount"})`, column `type number`. **Not `List.Median`**: `quantile_cont(c::DOUBLE, 0.5)` is the percentile, so both sides use the same function (docs/04 5.2). |
 | fill down | `Table.FillDown(prev, {"Col"})` |
 | remove rows with null | `Table.SelectRows(prev, each [Amount] <> null)` |
-| cap_outliers (iqr, recompute) | `Vals = List.RemoveNulls(prev[Amount]), Q1 = List.Percentile(Vals, 0.25), Q3 = List.Percentile(Vals, 0.75), Lo = Q1 - 1.5*(Q3-Q1), Hi = Q3 + 1.5*(Q3-Q1), Capped = Table.TransformColumns(prev, {{"Amount", each if _ = null then null else List.Min({List.Max({_, Lo}), Hi}), type number}})` |
+| cap_outliers (iqr, recompute) | `Vals = List.RemoveNulls(prev[Amount]), Q = List.Percentile(Vals, {0.25, 0.75}, [PercentileMode = PercentileMode.ExcelInc]), Lo = Q{0} - 1.5*(Q{1}-Q{0}), Hi = Q{1} + 1.5*(Q{1}-Q{0}), Capped = Table.TransformColumns(prev, {{"Amount", each if _ = null then null else List.Min({List.Max({_, Lo}), Hi}), type number}})`. The `null` branch matters: SQL's `LEAST`/`GREATEST` would turn a NULL into the fence, so the SQL has the same explicit `CASE`. |
 | rename | `Table.RenameColumns(prev, {{"old", "new"}})` |
 | remove columns | `Table.RemoveColumns(prev, {"Col"})` |
 
@@ -540,8 +747,24 @@ Notes:
 - Recipe = versioned JSON of ops. Compile to DuckDB SQL and Power Query M with emitters
   and golden tests.
 - Soft size limits: 50 MB CSV / 10 MB XLSX on mobile, measured in E2E tests.
+- **Power Query parity (docs/04 section 5.4): all seven SQL proposals adopted** (one with a stated limit). Parsers read
+  `mise_trim(c)`; the year is exactly 4 digits per format; integers go through `mise_whole` (`TRY_CAST`, never rounds); the `space`
+  group is a character class; `fill` and `cap` give a `DOUBLE` column and the median is `quantile_cont(c::DOUBLE, 0.5)`; the
+  cap keeps NULL as NULL; the outlier flag is strict; every dedupe keeps the first row by `_mise_row` and orders by it.
+  The Health Score fixture is unchanged (86.1 and 98.3).
+- **Excel goes through a typed-cell writer, not `sheet_to_csv`**, so SQL and `Excel.Workbook` see the same cells.
 
 ## Open items
+
+- **Owner question: `ß` in `standardize_case`.** Proposed: keep `ß` (`Straße` becomes `STRAßE`). DuckDB's own `upper` gives `ẞ`
+  and JavaScript gives `SS`. Only matters for German text; the Vietnamese and English cases are unaffected. QA still has to
+  check what Power Query's `Text.Upper` does.
+- **Integer columns and a non-whole replay file (D14a against docs/04 5.2).** Mise's SQL keeps `2.5` (the column becomes
+  `DECIMAL`, ADR 0007 change two). The M helper as written returns `null` for `2.5` and cannot ask. Either the BI Expert gives
+  `MiseNumber` the same per-file branch (type `number` when any value is not whole), or the owner accepts docs/04 5.5 row 7 for
+  this case. Until then `recipe.pq` is not identical to `recipe.sql` on that one input.
+- **Blank rows in Excel.** The writer keeps them (so the row count matches `Excel.Workbook`). A way to remove all-empty rows
+  (`remove_null_rows` with `columns: ["*"]` and `mode: "all"`, an emitter pair) is not in the op list yet.
 
 - **Token matching is exact-case.** `NULL`, `n/a` and `None` are not pseudo-nulls today. A case-insensitive
   match would need the same change in the M emitter (`List.Contains` is case-sensitive). Owner decision.
@@ -550,7 +773,8 @@ Notes:
 - **Does the confirm step also cover ambiguous number formats?** Proposed above; D13 names only dates.
 - **A date column with a "conflict" verdict:** the plan is that the user picks one order and the rest become
   empty with a count. A per-row reading of the proof values is possible but would hide the problem.
-- Two-digit years and times (`05/11/26`, `05/11/2026 14:30`) are not read in v1.
+- Two-digit years and times (`05/11/26`, `05/11/2026 14:30`) are not read in v1. Excel cells with a time of day arrive as
+  `YYYY-MM-DD HH:MM:SS` and are reported as unparsed, while Power Query would keep their date.
 
 ## Sources
 
@@ -567,6 +791,7 @@ Notes:
 - Table.Distinct: https://learn.microsoft.com/en-us/powerquery-m/table-distinct
 - List.Percentile: https://learn.microsoft.com/en-us/powerquery-m/list-percentile
 - Csv.Document: https://learn.microsoft.com/en-us/powerquery-m/csv-document
-- Measured results in "Re-run", "Ambiguous dates", "Numbers" and "Trim": real DuckDB-WASM 1.32.0 in headless Chromium, 2026-12-11. Scratch scripts in the session scratchpad, not in the repo.
+- Measured results in "Re-run", "Re-run 2", "Ambiguous dates", "Numbers", "Trim", "Upper case and ß", "Parity with Power Query M" and "Excel files": real DuckDB-WASM 1.32.0 (engine v1.4.3) in headless Chromium, SheetJS 0.18.5 (0.20.3 not reachable), 2026-12-11. Scratch scripts in the session scratchpad, not in the repo.
+- SheetJS `SSF.is_date`, `SSF.parse_date_code`, `cellNF`, `cellText`, `rawNumbers`: https://docs.sheetjs.com/docs/api/parse-options and https://docs.sheetjs.com/docs/api/utilities (option names exercised in 0.18.5; not re-read online in this session)
 - Unicode `White_Space` property (the 25 code points): https://www.unicode.org/Public/UCD/latest/ucd/PropList.txt
 - Not verified in this session (Microsoft Learn was blocked): `Text.Trim` second argument, Power BI fixed decimal precision, `Date.FromText` formats.
