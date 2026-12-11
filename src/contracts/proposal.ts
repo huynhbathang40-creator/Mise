@@ -258,6 +258,20 @@ export type ProposalSummary = z.infer<typeof proposalSummarySchema>;
 // carry a file, dataset, attachment, rows, URL or base64 data. Responses are allow lists: a test asserts that `prompt`,
 // `knowledgeText`, `runTokenHash` and conversation keys never appear.
 
+// Response caps (architect finding 4, build contract §1 follow-up): every string and array a console response carries
+// is bounded, so a corrupt record or generated file fails the server-side parse instead of shipping an unbounded body.
+export const RESPONSE_TEXT_MAX = 4000;
+export const AGENTS_MAX = 64;
+export const PROPOSAL_LIST_MAX = 200;
+export const JOB_EVENTS_PAGE = 50;
+export const JOB_PROPOSALS_MAX = 200;
+/** Base content of one file in the proposal view (the existing file may be larger than a proposal may be). */
+export const PROPOSAL_VIEW_BASE_MAX_BYTES = 1024 * 1024;
+/** All base contents of one proposal view together (Functions buffer at most 6 MB). */
+export const PROPOSAL_VIEW_BASE_TOTAL_BYTES = 4 * 1024 * 1024;
+const modelIdText = z.string().min(1).max(64);
+const shortText = z.string().max(64);
+
 export const sessionIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const jobIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const CHAT_TEXT_MAX = 8000;
@@ -293,10 +307,10 @@ export const emptyBodySchema = z.object({}).strict();
 
 export const knowledgeNoteSchema = z
   .object({
-    path: z.string(),
+    path: z.string().max(300),
     bytes: z.number().int().nonnegative(),
-    title: z.string().nullable(),
-    retrieved: z.string().nullable(),
+    title: z.string().max(300).nullable(),
+    retrieved: z.string().max(32).nullable(),
   })
   .strict();
 
@@ -304,14 +318,14 @@ export const knowledgeNoteSchema = z
 export const agentSummarySchema = z
   .object({
     name: agentNameSchema,
-    description: z.string(),
-    personality: z.string(),
-    modelAlias: z.string(),
-    modelId: z.string(),
-    skills: z.array(z.string()),
-    promptSha: z.string(),
+    description: z.string().max(2000),
+    personality: z.string().max(2000),
+    modelAlias: z.string().max(32),
+    modelId: z.string().max(64),
+    skills: z.array(z.string().max(64)).max(64),
+    promptSha: z.string().max(64),
     promptTokensEstimate: z.number().int().nonnegative(),
-    knowledge: z.array(knowledgeNoteSchema),
+    knowledge: z.array(knowledgeNoteSchema).max(200),
   })
   .strict();
 export type AgentSummary = z.infer<typeof agentSummarySchema>;
@@ -327,7 +341,7 @@ export type Spend = z.infer<typeof spendSchema>;
 
 export const listResponseSchema = z
   .object({
-    agents: z.array(agentSummarySchema),
+    agents: z.array(agentSummarySchema).max(AGENTS_MAX),
     spend: spendSchema,
     githubTokenDaysLeft: z.number().int().nullable(),
     pendingProposals: z.number().int().nonnegative(),
@@ -335,16 +349,60 @@ export const listResponseSchema = z
   .strict();
 export type ListResponse = z.infer<typeof listResponseSchema>;
 
-/** Server-sent events of a chat turn (`text/event-stream`, read with fetch because EventSource cannot send a token). */
-export type ChatStreamEvent =
-  | { event: 'meta'; data: { sessionId: string; turn: number; modelId: string; promptSha: string } }
-  | { event: 'thinking'; data: { text: string } }
-  | { event: 'text'; data: { delta: string } }
-  | { event: 'tool'; data: { name: string; target: string } }
-  | { event: 'proposal'; data: { id: string; title: string; paths: string[]; flags: number } }
-  | { event: 'usage'; data: { input: number; output: number; cacheRead: number; cacheWrite: number } }
-  | { event: 'done'; data: { stopReason: string; turn: number } }
-  | { event: 'error'; data: { code: string } };
+/** Server-sent events of a chat turn (`text/event-stream`, read with fetch because EventSource cannot send a token).
+ * The browser validates every event with this schema and drops the ones that fail (src/app/api/agents.ts). */
+const turnNumber = z.number().int().min(0).max(10_000);
+const tokenCount = z.number().int().nonnegative();
+export const CHAT_DELTA_MAX = 16_000;
+export const chatStreamEventSchema = z.discriminatedUnion('event', [
+  z
+    .object({
+      event: z.literal('meta'),
+      data: z
+        .object({ sessionId: sessionIdSchema, turn: turnNumber, modelId: modelIdText, promptSha: shortText })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({ event: z.literal('thinking'), data: z.object({ text: z.string().max(CHAT_DELTA_MAX) }).strict() })
+    .strict(),
+  z
+    .object({ event: z.literal('text'), data: z.object({ delta: z.string().max(CHAT_DELTA_MAX) }).strict() })
+    .strict(),
+  z
+    .object({
+      event: z.literal('tool'),
+      data: z.object({ name: shortText.min(1), target: z.string().max(512) }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      event: z.literal('proposal'),
+      data: z
+        .object({
+          id: proposalIdSchema,
+          title: proposalTitleSchema,
+          paths: z.array(proposalPathSchema).min(1).max(PROPOSAL_MAX_FILES),
+          flags: z.number().int().nonnegative().max(500),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      event: z.literal('usage'),
+      data: z.object({ input: tokenCount, output: tokenCount, cacheRead: tokenCount, cacheWrite: tokenCount }).strict(),
+    })
+    .strict(),
+  z
+    .object({
+      event: z.literal('done'),
+      data: z.object({ stopReason: shortText.min(1), turn: turnNumber }).strict(),
+    })
+    .strict(),
+  z.object({ event: z.literal('error'), data: z.object({ code: shortText.min(1) }).strict() }).strict(),
+]);
+export type ChatStreamEvent = z.infer<typeof chatStreamEventSchema>;
 
 export const JOB_STATUSES = [
   'queued',
@@ -377,8 +435,8 @@ export const jobViewSchema = z
     createdAt: isoTime,
     turns: z.number().int().nonnegative(),
     tokens: z.number().int().nonnegative(),
-    proposals: z.array(proposalIdSchema),
-    events: z.array(jobEventSchema),
+    proposals: z.array(proposalIdSchema).max(JOB_PROPOSALS_MAX),
+    events: z.array(jobEventSchema).max(JOB_EVENTS_PAGE),
     cancelRequested: z.boolean(),
     error: z.string().max(64).nullable(),
   })
@@ -391,33 +449,49 @@ export const proposalViewSchema = z
     id: proposalIdSchema,
     status: proposalStatusSchema,
     agent: z.union([agentNameSchema, z.literal('owner')]),
-    modelId: z.string().nullable(),
+    modelId: modelIdText.nullable(),
     title: proposalTitleSchema,
-    rationale: z.string(),
+    rationale: z.string().max(RESPONSE_TEXT_MAX),
     baseSha: gitShaSchema,
     createdAt: isoTime,
-    files: z.array(
-      z
-        .object({
-          path: proposalPathSchema,
-          action: z.enum(['create', 'update', 'delete']),
-          content: z.string().nullable(),
-          baseContent: z.string().nullable(),
-          bytes: z.number().int().nonnegative(),
-        })
-        .strict(),
-    ),
-    flags: z.array(screeningHit),
+    files: z
+      .array(
+        z
+          .object({
+            path: proposalPathSchema,
+            action: z.enum(['create', 'update', 'delete']),
+            content: z.string().max(PROPOSAL_MAX_BYTES).nullable(),
+            baseContent: z.string().max(PROPOSAL_VIEW_BASE_MAX_BYTES).nullable(),
+            bytes: z.number().int().nonnegative().max(PROPOSAL_MAX_BYTES),
+          })
+          .strict(),
+      )
+      .max(PROPOSAL_MAX_FILES),
+    flags: z.array(screeningHit).max(500),
     /** Re-run at view time: deny-list or validation problems (Approve is disabled when non-empty). */
-    problems: z.array(z.string()),
+    problems: z.array(z.string().max(500)).max(100),
     usage: proposalSchema.shape.usage,
     commitSha: gitShaSchema.nullable(),
-    reason: z.string().nullable(),
+    reason: z.string().max(500).nullable(),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    const total = v.files.reduce((n, f) => n + (f.baseContent === null ? 0 : utf8Bytes(f.baseContent)), 0);
+    if (total > PROPOSAL_VIEW_BASE_TOTAL_BYTES)
+      ctx.addIssue({ code: 'custom', path: ['files'], message: 'base contents exceed the view cap' });
+  });
 export type ProposalView = z.infer<typeof proposalViewSchema>;
 
 /** `POST /api/agents/approve` answer. */
 export const approveResponseSchema = z
-  .object({ status: z.enum(['committed']), commitSha: gitShaSchema })
+  .object({
+    status: z.enum(['committed']),
+    commitSha: gitShaSchema,
+    rollback: z.array(z.string().min(1).max(500)).max(10),
+  })
+  .strict();
+
+/** `GET /api/agents/proposals` answer (newest first, at most PROPOSAL_LIST_MAX). */
+export const proposalListResponseSchema = z
+  .object({ proposals: z.array(proposalSummarySchema).max(PROPOSAL_LIST_MAX) })
   .strict();

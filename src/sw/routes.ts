@@ -12,7 +12,7 @@ export const PUBLIC_ROUTES = ['/', '/clean', '/dashboard', '/kit', '/learn', '/h
 export const NAV_ALLOWLIST: RegExp[] = [/^\/$/, /^\/(clean|dashboard|kit|learn|how-it-works|resources)\/?$/];
 
 /** Navigations the fallback must never answer (docs/06 final list). */
-export const NAV_DENYLIST: RegExp[] = [/^\/api\//, /^\/auth\/v1\//, /^\/account(\/|$)/, /^\/agents(\/|$)/];
+export const NAV_DENYLIST: RegExp[] = [/^\/api\//, /^\/auth\/v1\//, /^\/rest\//, /^\/account(\/|$)/, /^\/agents(\/|$)/];
 
 export const WORLDBANK_CACHE = 'worldbank-samples-v1';
 export const WORLDBANK_MAX_ENTRIES = 20;

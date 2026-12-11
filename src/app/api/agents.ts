@@ -13,6 +13,7 @@ import type {
   ProposalSummary,
   ProposalView,
 } from '../../contracts/proposal.ts';
+import { chatStreamEventSchema } from '../../contracts/proposal.ts';
 
 export type ConsoleError =
   | { kind: 'signed-out' } // no token in this browser
@@ -135,11 +136,15 @@ export function parseSse(buffer: string): { events: ChatStreamEvent[]; rest: str
       else if (line.startsWith('data: ')) data += line.slice(6);
     }
     if (!name) continue;
+    let raw: unknown;
     try {
-      events.push({ event: name, data: JSON.parse(data) } as ChatStreamEvent);
+      raw = JSON.parse(data);
     } catch {
-      /* skip a malformed event */
+      continue; // skip a malformed event
     }
+    // Validate against the contract (caps included); an unknown or oversized event is dropped, never rendered.
+    const ev = chatStreamEventSchema.safeParse({ event: name, data: raw });
+    if (ev.success) events.push(ev.data);
   }
   return { events, rest };
 }

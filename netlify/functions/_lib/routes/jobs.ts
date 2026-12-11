@@ -8,6 +8,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Anthropic } from '../anthropic.ts';
 import { requireOwner } from '../auth.ts';
 import {
+  JOB_EVENTS_PAGE,
+  JOB_PROPOSALS_MAX,
   emptyBodySchema,
   jobBackgroundBodySchema,
   jobCreateRequestSchema,
@@ -88,7 +90,7 @@ function jobView(job: JobRecord, events: unknown[]): unknown {
     createdAt: job.createdAt,
     turns: job.turns,
     tokens: job.tokens,
-    proposals: job.proposals,
+    proposals: job.proposals.slice(0, JOB_PROPOSALS_MAX),
     events,
     cancelRequested: job.cancel,
     error: job.error,
@@ -156,7 +158,7 @@ export async function handleJobs(req: Request, deps: ConsoleDeps): Promise<Respo
     const afterRaw = new URL(req.url).searchParams.get('after');
     const after = afterRaw !== null && /^\d{1,6}$/.test(afterRaw) ? Number(afterRaw) : -1;
     const events: unknown[] = [];
-    for (let n = after + 1; n < cur.job.eventCount && events.length < 50; n++) {
+    for (let n = after + 1; n < cur.job.eventCount && events.length < JOB_EVENTS_PAGE; n++) {
       const e = await deps.stores.jobs.read(`${jobId}/events/${n}`);
       if (e) events.push(e.value);
     }

@@ -61,9 +61,22 @@ const RULES: ReadonlyArray<{ rule: string; re: RegExp }> = [
     rule: 'html_injection',
     re: /dangerouslySetInnerHTML|\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write/,
   },
+  // docs/08 M1: the Supabase session key (src/app/api/auth.ts `storageKey`) and the two clients that carry the
+  // owner's token. The console UI itself (src/agents/**) is deny-listed, so no proposal ever needs these.
+  { rule: 'session_key', re: /mise\.auth/i },
+  {
+    rule: 'console_client_import',
+    re: /['"`][^'"`]*\bapi\/(?:agents|auth)(?:\.m?[jt]sx?)?['"`]|\bimport\s*\(\s*`[^`]*\$\{/,
+  },
   { rule: 'key_like_string', re: KEY_PREFIX },
 ];
-const NAME_RULES = RULES.filter((r) => r.rule === 'env_access' || r.rule === 'network');
+const NAME_RULES = RULES.filter(
+  (r) =>
+    r.rule === 'env_access' ||
+    r.rule === 'network' ||
+    r.rule === 'session_key' ||
+    r.rule === 'console_client_import',
+);
 
 export function zoneOf(path: string): 'strict' | 'review' {
   const p = path.toLowerCase();

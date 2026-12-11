@@ -30,6 +30,7 @@ import { previewRows } from './methods/previewRows.ts';
 import { profile } from './methods/profile.ts';
 import { reset } from './methods/reset.ts';
 import { newSession, type MethodContext } from './session.ts';
+import type { XlsxRunner } from './ingest/xlsx-runner.ts';
 
 type Table = { [M in WorkerMethod]: (ctx: MethodContext, params: WorkerParams<M>) => Promise<WorkerResult<M>> };
 
@@ -53,6 +54,8 @@ export const methodTable: Table = {
 export interface EngineDeps {
   openDb(): Promise<EngineDb>;
   device: DeviceClass;
+  /** Excel parser runner; default is the browser one (nested worker per file). */
+  xlsx?: XlsxRunner;
   config?: HealthScoreConfig;
   /** Check every result against its zod schema (tests; also useful while developing). */
   validateResults?: boolean;
@@ -94,6 +97,7 @@ export function createHandler(deps: EngineDeps): Handler {
         session,
         config: deps.config ?? healthConfig,
         device: deps.device,
+        xlsx: deps.xlsx,
         progress: (stage, done, total) => emit({ id: req.id, progress: { stage: stage.slice(0, 32), done, total } }),
       };
       const fn = methodTable[req.method] as (c: MethodContext, p: unknown) => Promise<unknown>;

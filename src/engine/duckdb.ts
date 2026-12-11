@@ -43,19 +43,51 @@ export function normalizeRow(r: Record<string, unknown>): Row {
   return out;
 }
 
+export interface BundleUrls {
+  mainModule: string;
+  mainWorker: string;
+}
+
+/**
+ * Pick the DuckDB-WASM bundle. Only the "eh" (exception handling) URLs are imported up front: they are precached, so
+ * the first offline file open works. The "mvp" bundle (~39 MB, not precached; isPrecacheable) is loaded lazily and only
+ * on a browser without WebAssembly exception handling, where it comes from the network (offline there fails: documented
+ * in docs/06). `selectBundle` gets a placeholder mvp entry, which we detect by its empty URL.
+ */
+export async function pickBundle(
+  select: (bundles: { mvp: BundleUrls; eh: BundleUrls }) => Promise<{ mainModule: string | null; mainWorker: string | null; pthreadWorker?: string | null }>,
+  loadEh: () => Promise<BundleUrls>,
+  loadMvp: () => Promise<BundleUrls>,
+): Promise<{ kind: 'eh' | 'mvp'; mainModule: string; mainWorker: string; pthreadWorker?: string | null }> {
+  const eh = await loadEh();
+  const picked = await select({ mvp: { mainModule: '', mainWorker: '' }, eh });
+  if (picked.mainModule) {
+    return { kind: 'eh', mainModule: picked.mainModule, mainWorker: picked.mainWorker as string, pthreadWorker: picked.pthreadWorker };
+  }
+  const mvp = await loadMvp();
+  return { kind: 'mvp', ...mvp };
+}
+
 /** Open DuckDB-WASM (single-threaded) inside the engine worker. The bundles are bundled by Vite. */
 export async function openBrowserDb(): Promise<EngineDb> {
   const duckdb = await import('@duckdb/duckdb-wasm');
-  const [mvpWasm, ehWasm, mvpWorker, ehWorker] = await Promise.all([
-    import('@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url'),
-    import('@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url'),
-    import('@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url'),
-    import('@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url'),
-  ]);
-  const bundle = await duckdb.selectBundle({
-    mvp: { mainModule: mvpWasm.default, mainWorker: mvpWorker.default },
-    eh: { mainModule: ehWasm.default, mainWorker: ehWorker.default },
-  });
+  const bundle = await pickBundle(
+    (b) => duckdb.selectBundle(b),
+    async () => {
+      const [wasm, worker] = await Promise.all([
+        import('@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url'),
+        import('@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url'),
+      ]);
+      return { mainModule: wasm.default, mainWorker: worker.default };
+    },
+    async () => {
+      const [wasm, worker] = await Promise.all([
+        import('@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm?url'),
+        import('@duckdb/duckdb-wasm/dist/duckdb-browser-mvp.worker.js?url'),
+      ]);
+      return { mainModule: wasm.default, mainWorker: worker.default };
+    },
+  );
   const inner = new Worker(bundle.mainWorker as string);
   const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), inner);
   await db.instantiate(bundle.mainModule, bundle.pthreadWorker);

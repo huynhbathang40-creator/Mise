@@ -44,8 +44,9 @@ export function ProposalsTab({ onError, onChanged }: { onError: (e: ConsoleError
     };
   }, [version, onError]);
 
-  const show = async (id: string) => {
-    setResult(null);
+  // `keepResult`: the reload after Approve must not clear the outcome it just set (finding F3, docs/09).
+  const show = async (id: string, keepResult = false) => {
+    if (!keepResult) setResult(null);
     setAck(false);
     setConfirming(false);
     const r = await getProposal(id);
@@ -75,7 +76,7 @@ export function ProposalsTab({ onError, onChanged }: { onError: (e: ConsoleError
                 : at('agents.proposals.failed', { code }),
       });
     }
-    await show(open.id).catch(() => undefined);
+    await show(open.id, true).catch(() => undefined);
     load();
     onChanged();
   };

@@ -267,6 +267,12 @@ export function check(root) {
         deps.filter((d) => under(d, 'src/agents')),
         `${area} imports console code`,
       );
+    // The console client carries the owner's token to Approve: only src/agents/** may import it (docs/08 M1).
+    if (area !== 'src/agents' && me !== 'src/app/api/agents')
+      forbid(
+        deps.filter((d) => d === 'src/app/api/agents'),
+        'only src/agents may import',
+      );
     if (isSrc)
       forbid(
         deps.filter((d) => isNodeBuiltin(d)),

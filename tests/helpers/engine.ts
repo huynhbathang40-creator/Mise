@@ -2,6 +2,7 @@
 import type { WorkerError, WorkerMethod, WorkerParams, WorkerProgress, WorkerResult } from '../../src/contracts/worker.ts';
 import { createHandler } from '../../src/engine/handler.ts';
 import { openNodeDb } from './node-db.ts';
+import { inlineXlsxRunner } from './xlsx-inline.ts';
 
 export class RpcError extends Error {
   constructor(readonly error: WorkerError) {
@@ -10,7 +11,7 @@ export class RpcError extends Error {
 }
 
 export function makeEngine(device: 'mobile' | 'desktop' = 'desktop') {
-  const handler = createHandler({ openDb: openNodeDb, device, validateResults: true, onError: (e) => { if (process.env.MISE_DEBUG) console.error(e); } });
+  const handler = createHandler({ openDb: openNodeDb, device, xlsx: inlineXlsxRunner, validateResults: true, onError: (e) => { if (process.env.MISE_DEBUG) console.error(e); } });
   let id = 0;
   const progress: WorkerProgress[] = [];
   async function call<M extends WorkerMethod>(method: M, params: WorkerParams<M>): Promise<WorkerResult<M>> {

@@ -34,7 +34,7 @@ describe('navigation fallback', () => {
     expect(isPublicNavigation('/clean/')).toBe(true);
   });
   it('never answers api, auth, account or agents navigations', () => {
-    for (const p of ['/api/worldbank', '/api/insights', '/auth/v1/verify', '/account', '/account/callback', '/account/confirm', '/account/reset', '/account/anything/new', '/agents', '/agents/jobs'])
+    for (const p of ['/api/worldbank', '/api/insights', '/auth/v1/verify', '/rest/v1/profiles', '/account', '/account/callback', '/account/confirm', '/account/reset', '/account/anything/new', '/agents', '/agents/jobs'])
       expect(isDenylistedNavigation(p) && !isPublicNavigation(p), p).toBe(true);
   });
   it('does not match lookalike prefixes or unknown paths', () => {
@@ -51,7 +51,7 @@ describe('precache filter', () => {
       expect(isPrecacheable(u), u).toBe(true);
   });
   it('drops account/agents pages, API-ish paths, 404 and the mvp/coi fallback bundles', () => {
-    for (const u of ['account.html', 'agents.html', '404.html', 'api/worldbank', 'auth/v1/x', 'account/callback', 'agents/x', 'assets/duckdb-mvp-abc.wasm', 'assets/duckdb-browser-mvp.worker-abc.js', 'assets/duckdb-coi-abc.wasm'])
+    for (const u of ['account.html', 'agents.html', '404.html', 'api/worldbank', 'auth/v1/x', 'rest/v1/profiles', 'account/callback', 'agents/x', 'assets/duckdb-mvp-abc.wasm', 'assets/duckdb-browser-mvp.worker-abc.js', 'assets/duckdb-coi-abc.wasm'])
       expect(isPrecacheable(u), u).toBe(false);
   });
   it('is wired into the plugin options', () => {

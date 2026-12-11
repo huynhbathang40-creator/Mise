@@ -4,6 +4,7 @@ import type { Profile } from '../contracts/profile.ts';
 import type { Recipe, RecipeStep } from '../contracts/recipe.ts';
 import type { EngineDb } from './duckdb.ts';
 import type { DeviceClass } from './ingest/limits.ts';
+import type { XlsxRunner } from './ingest/xlsx-runner.ts';
 
 export interface ColMeta {
   name: string;
@@ -52,6 +53,8 @@ export interface MethodContext {
   session: Session;
   config: HealthScoreConfig;
   device: DeviceClass;
+  /** Where Excel files are parsed (a fresh worker per file in the browser; tests may pass their own). */
+  xlsx?: XlsxRunner;
   progress(stage: string, done: number, total: number | null): void;
 }
 

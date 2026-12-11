@@ -3,8 +3,12 @@
 // the `propose_change` tool on the server.
 import { requireOwner } from '../auth.ts';
 import {
+  PROPOSAL_LIST_MAX,
+  PROPOSAL_VIEW_BASE_MAX_BYTES,
+  PROPOSAL_VIEW_BASE_TOTAL_BYTES,
   emptyBodySchema,
   proposalIdSchema,
+  proposalListResponseSchema,
   proposalStatusSchema,
   proposalSummarySchema,
   proposalViewSchema,
@@ -56,9 +60,16 @@ async function view(deps: ConsoleDeps, p: Proposal): Promise<unknown> {
   const base = new Map<string, string | null>();
   try {
     const tree = (await getTreeAt(deps.github(), p.baseSha)).entries;
+    // Caps (architect finding 4): a base file over the per-file cap, or past the total, is left out (null) and the
+    // diff shows the proposed content only; the proposed content itself is always within the proposal caps.
+    let total = 0;
     for (const f of p.files) {
       const entry = tree.find((e) => e.path === f.path && e.type === 'blob');
-      base.set(f.path, entry ? await getBlobText(deps.github(), entry.sha) : null);
+      const text = entry ? await getBlobText(deps.github(), entry.sha) : null;
+      const size = text === null ? 0 : Buffer.byteLength(text, 'utf8');
+      const fits = text !== null && size <= PROPOSAL_VIEW_BASE_MAX_BYTES && total + size <= PROPOSAL_VIEW_BASE_TOTAL_BYTES;
+      if (fits) total += size;
+      base.set(f.path, fits ? text : null);
     }
   } catch {
     /* base unavailable: the diff shows the proposed content only, and Approve still re-checks everything */
@@ -75,7 +86,7 @@ async function view(deps: ConsoleDeps, p: Proposal): Promise<unknown> {
     createdAt: p.createdAt,
     files: p.files.map((f) => ({ path: f.path, action: f.action, content: f.content, baseContent: base.get(f.path) ?? null, bytes: f.bytes })),
     flags: check.flags,
-    problems: check.problems,
+    problems: check.problems.slice(0, 100).map((x) => x.slice(0, 500)),
     usage: p.usage,
     commitSha: p.commitSha ?? null,
     reason: p.reason ?? null,
@@ -108,7 +119,7 @@ export async function handleProposals(req: Request, deps: ConsoleDeps): Promise<
         if (status === null || p.value.proposal.status === status.data) out.push(summary(p.value.proposal));
       }
       out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      return json(200, { proposals: out.slice(0, 200) });
+      return json(200, proposalListResponseSchema.parse({ proposals: out.slice(0, PROPOSAL_LIST_MAX) }));
     }
 
     if (isReject) {

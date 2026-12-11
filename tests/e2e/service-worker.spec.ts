@@ -64,3 +64,13 @@ test('Cache Storage holds no /auth, /agents or non-worldbank /api entries', asyn
   expect(urls.filter((u) => /^\/(auth|agents|account)/.test(u) || (u.startsWith('/api/') && !u.startsWith('/api/worldbank')))).toEqual([]);
   expect(urls.some((u) => u.endsWith('.wasm')), 'the DuckDB wasm is precached').toBe(true);
 });
+
+test('bundle selection picks eh on this phone profile: only eh wasm and worker are requested, never mvp', async ({ page }, testInfo) => {
+  const urls: string[] = [];
+  page.on('request', (r) => /duckdb.*\.(wasm|js)/.test(r.url()) && urls.push(r.url()));
+  await page.goto('/');
+  await page.setInputFiles('input[type=file]', DEMO_CSV);
+  await expect(page.getByText('Health score 85.5, 6 things to check')).toBeVisible({ timeout: 60_000 });
+  expect(urls.some((u) => /duckdb-eh.*\.wasm/.test(u)), `${testInfo.project.name}: eh wasm requested`).toBe(true);
+  expect(urls.filter((u) => /mvp/.test(u))).toEqual([]);
+});

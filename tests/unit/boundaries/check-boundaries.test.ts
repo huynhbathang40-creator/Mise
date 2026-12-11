@@ -257,6 +257,31 @@ describe('check-boundaries', () => {
       { 'src/app/x.ts': 'export const l = (p: string) => import(p);\n' },
       'src/app/x.ts: dynamic import with a non-literal argument (cannot be checked)',
     ],
+    // docs/08 M1: the console client (owner's token, Approve) is for src/agents only
+    [
+      'src/app importing the console client',
+      {
+        'src/app/routes/sneaky.tsx':
+          "import { list } from '../api/agents.ts';\nexport const s = list;\n",
+      },
+      'src/app/routes/sneaky.tsx: only src/agents may import src/app/api/agents',
+    ],
+    [
+      'src/app type-importing the console client',
+      {
+        'src/app/routes/sneaky.tsx':
+          "import type { list } from '../api/agents';\nexport type S = typeof list;\n",
+      },
+      'src/app/routes/sneaky.tsx: only src/agents may import src/app/api/agents',
+    ],
+    [
+      'another api module importing the console client',
+      {
+        'src/app/api/insights2.ts':
+          "import { list } from './agents.ts';\nexport const s = list;\n",
+      },
+      'src/app/api/insights2.ts: only src/agents may import src/app/api/agents',
+    ],
     // layout
     [
       'unknown area',

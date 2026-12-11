@@ -6,7 +6,7 @@ import type { MethodContext, Session } from '../session.ts';
 import { sniffCsv, sniffDelimiter, parseDelimited, toUtf8 } from './csv.ts';
 import { uniqueHeaders } from './header.ts';
 import { checkSize } from './limits.ts';
-import { inspectWorkbook, sheetToCsv } from './xlsx.ts';
+import { browserXlsxRunner } from './xlsx-runner.ts';
 
 export async function dropAllTables(ctx: MethodContext): Promise<void> {
   for (const s of ctx.session.steps) if (s.table) await ctx.db.exec(`DROP TABLE IF EXISTS ${q(s.table)}`);
@@ -14,17 +14,18 @@ export async function dropAllTables(ctx: MethodContext): Promise<void> {
   Object.assign(ctx.session, fresh);
 }
 
-export function inspect(
+export async function inspect(
   ctx: MethodContext,
   p: WorkerParams<'inspectFile'>,
-): WorkerResult<'inspectFile'> {
+): Promise<WorkerResult<'inspectFile'>> {
   checkSize(p.kind, p.bytes.byteLength, ctx.device, null);
   const bytes = new Uint8Array(p.bytes);
   if (p.kind === 'xlsx') {
-    const info = inspectWorkbook(bytes);
+    const size = bytes.byteLength;
+    const info = await (ctx.xlsx ?? browserXlsxRunner).inspect(p.bytes); // parsed in its own worker (H3)
     return {
       kind: 'xlsx',
-      size: bytes.byteLength,
+      size,
       sheets: info.sheets,
       delimiter: null,
       encoding: 'utf-8',
@@ -38,7 +39,6 @@ export function inspect(
 export async function load(ctx: MethodContext, p: WorkerParams<'loadFile'>): Promise<WorkerResult<'loadFile'>> {
   checkSize(p.kind, p.bytes.byteLength, ctx.device, p.sample_rows);
   await dropAllTables(ctx);
-  const raw = new Uint8Array(p.bytes);
   ctx.progress('read', 0, null);
 
   let data: Uint8Array;
@@ -51,17 +51,17 @@ export async function load(ctx: MethodContext, p: WorkerParams<'loadFile'>): Pro
   let errorCells = 0;
 
   if (p.kind === 'xlsx') {
-    const csv = sheetToCsv(raw, p.sheet, p.header_row, p.sample_rows);
-    data = csv.bytes;
+    const csv = await (ctx.xlsx ?? browserXlsxRunner).csv(p.bytes, { sheet: p.sheet, headerRow: p.header_row, sampleRows: p.sample_rows });
+    data = new Uint8Array(csv.bytes);
     names = csv.names;
     problems = csv.header_problems;
     errorCells = csv.error_cells;
     delimiter = ',';
     headerRow = 1;
     encoding = 'utf-8';
-    sheet = p.sheet ?? inspectWorkbook(raw).sheet;
+    sheet = csv.sheet;
   } else {
-    const dec = toUtf8(raw, p.encoding);
+    const dec = toUtf8(new Uint8Array(p.bytes), p.encoding);
     data = dec.bytes;
     encoding = dec.encoding;
     const text = new TextDecoder('utf-8').decode(data.subarray(0, Math.min(data.length, 256 * 1024)));

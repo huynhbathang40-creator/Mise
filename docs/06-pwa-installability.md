@@ -257,6 +257,15 @@ burn the token before the tap.
 - `/agents` is in the same scope and uses the same session; the SW treats `/agents` HTML like any
   navigation (precached shell), while its API calls (`/api/agents/*`) stay NetworkOnly.
 
+## Open risk F7 and the mvp fallback (to verify on real devices)
+
+- F7 ("WebAssembly compilation aborted" while the ~34 MB eh wasm streams) did not reproduce in headless Chromium. The
+  SW never calls `skipWaiting()` on install: it runs only on the `SKIP_WAITING` message the update toast posts
+  (`src/app/useUpdatePrompt.ts`). `clientsClaim()` only matters on the first install (no old worker to replace). Still
+  to check on a real iPhone and Pixel: first-visit upload while the SW installs, and an update toast tapped mid-load.
+- The engine imports only the eh bundle URLs (precached), so offline file open works. The mvp bundle (~39 MB, not
+  precached) loads lazily only when WebAssembly exception handling is missing; there it needs the network.
+
 ## iOS-specific caveats
 
 - No install prompt API, no `share_target`, no `file_handlers`: provide the manual hint.

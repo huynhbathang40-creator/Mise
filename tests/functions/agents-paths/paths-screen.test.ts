@@ -73,6 +73,30 @@ describe('screening (AC1.5)', () => {
     expect(blockedRules('src/app/routes/x.tsx', 'fetch(x)')).toContain('network');
   });
 
+  it('M1 (docs/08): blocks the session storage key and imports of the console/auth clients outside src/agents', () => {
+    expect(blockedRules('src/app/x.ts', "const t = localStorage.getItem('mise.auth');")).toContain('session_key');
+    expect(blockedRules('src/app/x.ts', "const k = 'mise' + '.auth';")).toContain('indirect_access');
+    expect(blockedRules('tests/unit/x.test.ts', 'const k = "MISE.AUTH";')).toContain('session_key');
+    expect(blockedRules('src/app/x.ts', "import { approveProposal } from './api/agents.ts';")).toContain(
+      'console_client_import',
+    );
+    expect(blockedRules('src/app/routes/x.tsx', "import { accessToken } from '../api/auth';")).toContain(
+      'console_client_import',
+    );
+    expect(blockedRules('src/ui/x.ts', "const m = await import('../app/api/agents.ts');")).toContain(
+      'console_client_import',
+    );
+    expect(blockedRules('src/app/x.ts', "const m = await import('./api/' + 'auth.ts');")).toContain('indirect_access');
+    expect(blockedRules('src/app/x.ts', 'const m = await import(`./api/${name}`);')).toContain('console_client_import');
+    // Other api modules and look-alike names are fine.
+    expect(screenFile('src/app/x.ts', "import { send } from './api/insights.ts';").blocked).toEqual([]);
+    expect(screenFile('src/app/x.ts', "import { a } from './agents-help.ts';").blocked).toEqual([]);
+    // Review zone flags instead of blocking.
+    expect(screenFile('docs/x.md', 'The session lives under `mise.auth`.').flags.map((f) => f.rule)).toContain(
+      'session_key',
+    );
+  });
+
   it('a relative static-style import() is fine', () => {
     expect(screenFile('src/app/x.ts', "const m = await import('./y.ts');").blocked).toEqual([]);
   });
