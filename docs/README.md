@@ -3,7 +3,8 @@
 > **Mise** (from *mise en place*) preps messy CSV/Excel data so it is ready to cook in
 > Power BI or Tableau. It is an installable, mobile-first Progressive Web App on Netlify.
 > Data is processed in the browser. Only the schema and aggregates ever reach an AI.
-> End users need no account, and the app has no pricing or payment anywhere.
+> Every core feature works without an account (login is optional, D17), and the app has no
+> pricing or payment anywhere.
 
 This folder holds the research for the team of expert agents that will build Mise.
 Each file covers one topic. Every file ends with **Decisions** (what we recommend
@@ -28,6 +29,7 @@ the linked sources before building anything that depends on a number.
 | 08 | [08-agent-console-security.md](08-agent-console-security.md) | How does the Agent Console list `.claude/agents`, chat through a Function, propose code changes and commit only after the user clicks Approve? Covers login, the token, the path allow-list, rate and spend limits, and long jobs. |
 | 09 | [09-testing-and-accessibility.md](09-testing-and-accessibility.md) | What is the test strategy (unit, golden, E2E on mobile, LLM evals) and the accessibility target (WCAG 2.2 AA)? |
 | — | [decisions.md](decisions.md) | **Owner decisions (override everything else):** /agents + Supabase, commit to main, PAT, Haiku, Starter Kit v1 scope, stack, Free plan |
+| — | [build-plan.md](build-plan.md) | What is being done now (docs, agents, knowledge) and what is built later, who owns each task and in which order? |
 | — | [expert-roster.md](expert-roster.md) | Which expert agents design, build, test, deploy and run Mise (and its Agent Console), and which skills they share? |
 | — | [agent-brains.md](agent-brains.md) | Which model, first name and personality does each agent have, why that model, and where is its knowledge folder? |
 | 10 | [10-sample-data-world-bank.md](10-sample-data-world-bank.md) | How do we pull free sample datasets from the World Bank Indicators API (no key)? |
