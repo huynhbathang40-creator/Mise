@@ -353,35 +353,56 @@ The button runs JS (not a `<form>` submit; 08 §5.5 on `form-action`). `/account
 
 ## 4. The role check in every `/api/agents/*` Function
 
-### 4.1 Order (every request, every console Function: list, chat, jobs, job polls, proposals, approve)
+### 4.1 Order (settled in VS2; every request, every console Function: list, chat, jobs incl. polls and cancel, proposals, approve)
 
-Proven end to end in knowledge example 03 [run], 18 Function cases + 5 `getClaims` cases:
+**Settled (VS2, 08 §5.3; recorded in decisions.md):** Origin first (state-changing methods), then the bearer
+token verified with `jose` against the JWKS (ES256 pinned, `iss`, `aud: authenticated`, `exp`), then `sub ===
+AGENTS_OWNER_USER_ID`, then **option A**: `role === 'super_admin'` from the caller's own `profiles` row read with
+the caller's token and the publishable key under RLS. State-changing requests also call `auth.getUser(token)`.
+**Fail closed: 503** when `AGENTS_OWNER_USER_ID` is unset or any lookup fails. **No custom access token hook in
+v1.** No role cache across requests. No secret key anywhere. 08 §5.3 is the normative table; this list mirrors
+it. Steps 2, 3, 4, 5 and 7 (incl. 503 on a lookup error) are proven end to end in knowledge example 03 [run],
+18 Function cases + 5 `getClaims` cases. **Not in example 03 yet**, so QA1's Function tests must add them: the
+method check (1), the 8 KB cap (3), the owner pin incl. unset → 503 (6; N17, N35), 2+ rows (7) and `getUser` (8;
+N16).
 
-1. **Origin** (POST/PUT/PATCH/DELETE): `Origin === process.env.URL`, missing or other → **403**. Cheap and needs
-   no network, so it goes first. (08 §5.3 lists it fifth; the order does not change the result. Proposal: first.)
-2. **Token** only from `Authorization: Bearer <access token>`, never a cookie or query string. Missing → **401**.
-3. **Verify** with `jose.jwtVerify(token, JWKS, { algorithms: ['ES256'], issuer: VITE_SUPABASE_URL + '/auth/v1',
+1. **Method** is one the route allows, else **405**.
+2. **Origin** (POST/PUT/PATCH/DELETE): present and `=== process.env.URL`, missing or other → **403**. First,
+   because it needs no network: a cross-site POST never reaches the JWKS or PostgREST.
+3. **Token** only from `Authorization: Bearer <access token>`, never a cookie or query string; length ≤ 8 KB.
+   Missing or too long → **401**.
+4. **Verify** with `jose.jwtVerify(token, JWKS, { algorithms: ['ES256'], issuer: VITE_SUPABASE_URL + '/auth/v1',
    audience: 'authenticated', clockTolerance: 30 })`, where `JWKS = createRemoteJWKSet(new URL(VITE_SUPABASE_URL +
    '/auth/v1/.well-known/jwks.json'))` is created **at module scope** (cached; re-fetches on an unknown `kid`, so
-   key rotation works). Any error → **401**. `alg: none`, HS256 with a guessed secret, another key with the same
-   `kid`, wrong `iss`, wrong `aud`, expired → all 401 [run]. If the project's JWKS publishes RS256 instead
+   key rotation works). The issuer comes from the env value, **never** from `location.origin` or the request
+   host (rewrite test T3). Any error → **401**. `alg: none`, HS256 with a guessed secret, another key with the
+   same `kid`, wrong `iss`, wrong `aud`, expired → all 401 [run]. If the project's JWKS publishes RS256 instead
    (older projects), pin `['RS256']`; never take `alg` from the token header. ES256 as the default for new
    projects: [unverified].
-4. **Claims:** `role === 'authenticated'` and `is_anonymous !== true`, else **401** [run].
-5. **Owner pin:** `sub === AGENTS_OWNER_USER_ID`, else **403** (08 §5.3). Recommended, not optional, because
-   sign-up is open.
-6. **Role** (option A or B, §4.2) `=== 'super_admin'`, else **403**. A lookup error → **503**, fail closed [run].
-7. Approve only: the fresh-login check (08 §5.6).
+5. **Claims:** `role === 'authenticated'`, `is_anonymous !== true`, `sub` is a UUID, else **401** [run].
+6. **Owner pin:** `sub === AGENTS_OWNER_USER_ID`, else **403**. If the variable is **unset or not a UUID: 503
+   for everyone** (never "no pin configured, skip"). Required, because sign-up is open.
+7. **Role, option A** (§4.2): exactly one row with `id === sub` and `role === 'super_admin'`, else **403** (0 rows
+   = deleted user, another role, 2+ rows). PostgREST 401 (token refused) → **401**. Timeout (3 s), network error,
+   5xx → **503**, nothing done [run].
+8. **State-changing requests only** (chat turn, job create/cancel, proposal store, Approve):
+   `auth.getUser(token)` against `VITE_SUPABASE_URL` and `data.user.id === sub`. A signed-out session
+   (`session_not_found`), deleted user (`user_not_found`) or `bad_jwt` → **401**; network failure → **503**.
+   Read-only GETs (list, job poll) skip it (§4.5).
+9. Approve only: the fresh-login check (08 §5.6).
+
+Functions call `https://<ref>.supabase.co` directly (they are not under the CSP), never through the `/auth/v1/*`
+rewrite. Logs carry only the outcome code and the failing step; never the token, never claims other than `sub`.
 
 `auth.getClaims(jwt)` in supabase-js 2.120.0 checks **signature and `exp` only, not `iss` or `aud`**, and takes
 `alg` from the header [pkg code, run: a token with another issuer and `aud: anon` was accepted]. So Mise uses
 `jose` as above. If `getClaims` is ever used, `iss`, `aud` and `alg` must be checked afterwards. `getSession()`
 is never an authorization check on the server [pkg]. `getUser(jwt)` is a network call that confirms the user
-exists but not the role.
+(and, per VS2, the session) exists but not the role: it is step 8, never the role check.
 
-### 4.2 Option A vs option B
+### 4.2 Option A vs option B (settled: **option A**; option B rejected for v1)
 
-| | **A. Read the caller's own `profiles` row under RLS** | **B. Custom access token hook claim `user_role`** |
+| | **A. Read the caller's own `profiles` row under RLS (chosen)** | **B. Custom access token hook claim `user_role` (rejected for v1)** |
 |---|---|---|
 | How | After step 5: supabase-js with the **publishable** key and `global.headers.Authorization = 'Bearer ' + token`, `auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }`; `from('profiles').select('id, role').eq('id', sub)`. Require exactly one row with `id === sub` | `knowledge/.../sql/002`: a Postgres function registered as the hook adds `user_role` from `profiles`; never touches the reserved `role` claim. Function reads `claims.user_role` |
 | Proven | [run] ex. 03 (mock PostgREST) + ex. 01 (RLS returns only the own row) | [run] ex. 02 (hook ignores metadata, keeps `role`, only `supabase_auth_admin` can execute) + ex. 03 |
@@ -393,12 +414,13 @@ exists but not the role.
 | Free plan | Nothing to check | Postgres-function hooks on the Free plan: **[unverified]** (my memory says the custom access token hook is on all plans; confirm on the pricing/hooks page) |
 | Failure mode | Supabase REST down → console 503; public app unaffected | Hook fails → nobody can log in |
 
-**Recommendation for VS2: option A + the owner id pin.** No new privileged SQL, immediate demotion, two
-independent verifiers. One round trip per request is irrelevant for a one-user console. Do not cache the role
-longer than 60 s, if at all. Option B only if the role is needed in the token for another reason (none in v1).
-`docs/decisions.md` should then record: "Functions verify the JWT with `jose` against the JWKS (ES256, iss, aud,
-exp), require `sub === AGENTS_OWNER_USER_ID`, and read `role` from the caller's own `profiles` row with the
-caller's token and the publishable key under RLS."
+**Settled (VS2, 08 §5.3; in decisions.md): option A + the owner id pin.** No new privileged SQL, immediate
+demotion, two independent verifiers (our `jose` check and PostgREST). One round trip per request does not
+matter for a one-user console. **The role is not cached across requests.** The deciding attack path (08 §5.3):
+with B, one wrong line in the hook (e.g. reading `raw_user_meta_data->>'role'`, which example 02's mutation
+proved is an easy mistake) turns every open sign-up into an owner token; with A, a bug in our step 4 alone is
+still caught by PostgREST and RLS. Option B is reconsidered only if a future feature needs the role inside the
+token.
 
 ### 4.3 Environment variables this area uses (subset of 08 §5.10)
 
@@ -419,14 +441,21 @@ supabase-js sends the publishable key as `apikey` and, without a session, also a
 [pkg]. In option A the Function always passes the caller's token in `global.headers.Authorization`, which is
 kept as-is [pkg, run], so the key is never sent as a bearer token.
 
-### 4.5 Residual risks (for Vera)
+### 4.5 Residual risks (decided by Vera in VS2, 08 §5.3)
 
-- **Signed-out but unexpired token:** accepted until `exp` (default 1 h) [pkg]. Option A does not change that
-  (the row still says `super_admin`). Mitigations: shorter JWT expiry; and for **Approve only**, an extra
-  `auth.getUser(token)` call, which asks the Auth server and should fail once the session is gone
-  ([unverified]: whether `getUser` checks that the session still exists; test N16).
-- **Stolen owner session:** owner pin and role do not help; 08 §5.6 controls apply (Google 2-Step, fresh login
-  for Approve, human diff review).
+- **Signed-out but unexpired token:** a JWT-only check accepts it until `exp` [pkg]; option A does not change that
+  (the row still says `super_admin`). **Decision:** every **state-changing** console request calls
+  `auth.getUser(token)` (§4.1 step 8). auth-js 2.120.0 notes that the Auth server answers 403
+  `session_not_found` for a missing session since auth v2.150.0 (in `signOut`'s handling) [pkg]; that `GET /user`
+  behaves the same is [unverified], test N16. Read-only GETs (list, poll) stay JWT + role only and accept a
+  signed-out token until `exp`: accepted, because they expose public repo text and job output. **Recommended JWT
+  expiry 900 s** (Q6, owner's call) shortens that window. If N16 shows `getUser` still accepts a signed-out
+  token, Approve falls back to the 12 h fresh-login rule alone and the owner uses "sign out everywhere"
+  (`scope: 'global'`) on any shared device. Severity after: Low.
+- **Stolen live owner session:** owner pin and role do not help; 08 §5.6 controls apply (Google 2-Step, fresh
+  login for Approve, human diff review). Medium, unchanged; MFA is on the roadmap (D15).
+- **Supabase Auth or REST outage:** console 503 (fail closed); the public app is unaffected (no account needed,
+  D17/D19). Accepted.
 - A user's own `user_metadata` can hold anything (XSS stash, 08 §5.4). A *before user created* hook that rejects
   non-empty metadata would not close it: Google sign-ups always carry metadata, and `updateUser({ data })` after
   sign-up bypasses any sign-up hook. **Not recommended**; rely on the lint rule and the canary test.
@@ -489,11 +518,18 @@ Template variable names: [unverified], check the email-templates page before ins
 **Feasible without the secret key:** a `security definer` function that deletes **only the caller's own**
 `auth.users` row, callable by `authenticated`. The `profiles` row goes with it (`on delete cascade`).
 
-### 6.1 Proposed `supabase/migrations/0002_delete_my_account.sql` (only if the owner accepts O2)
+**Status: approved by Vera with conditions (08 §5.15).** It ships only if (1) the owner says yes (Q3), (2)
+`volatile` is declared (done below), (3) **N29 passes on the dev project** (the gate in §6.3) and (4) T12 passes
+under path A. This is the second `security definer` function in the project: every change to it needs Vera's
+review again.
+
+### 6.1 Proposed `supabase/migrations/0002_delete_my_account.sql` (only if the owner accepts Q3 / UX O2)
 
 ```sql
+-- volatile is the default, but it is written out on purpose (08 §5.15): PostgREST runs GET /rpc/... in a
+-- read-only transaction, so a link prefetch or <img src> can never delete. Keep it volatile.
 create function public.delete_my_account() returns void
-language plpgsql security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
 begin
@@ -510,11 +546,13 @@ revoke execute on function public.delete_my_account() from public, anon, authent
 grant execute on function public.delete_my_account() to authenticated;
 ```
 
-### 6.2 Safety review, proven [run] (SA1 scratch test on PGlite, 13 checks pass, run 2026-12-11)
+### 6.2 Safety review, proven [run] (SA1 scratch test on PGlite 0.6.3, 15 checks pass incl. 3 mutations, re-run 2026-12-11 with `volatile`)
 
 | Check | Result |
 |---|---|
 | `anon` calls it | `42501`, nothing deleted |
+| Declared `volatile` | `pg_proc.provolatile = 'v'` |
+| Called inside a **read-only** transaction (what PostgREST does for `GET /rpc/…`) as a signed-in user | `25006` (read-only transaction), nothing deleted. Live confirmation on the dev project: T12(d) |
 | Alice calls it | her `auth.users` and `profiles` rows are gone; Bob untouched |
 | No parameter | there is no way to name another user. **Mutation:** a version taking `target uuid` let Alice delete Bob (caught) |
 | Owner (`super_admin`) calls it | refused, row kept. **Mutation:** without the guard, a stolen owner session deletes the owner account and locks the owner out of `/agents` (caught) |
@@ -523,17 +561,31 @@ grant execute on function public.delete_my_account() to authenticated;
 | `search_path` | `''`, names schema-qualified |
 | Re-sign-up with the same email | starts as `user` again |
 
-### 6.3 Open points ([unverified], for a dev-project test before shipping)
+The volatility check is a `provolatile` assertion, not a mutation: deleting the word would leave the default
+(`volatile`) in place, and declaring it `stable` makes PL/pgSQL refuse the `DELETE` (the feature breaks, nothing
+unsafe happens). The written keyword is there so a reviewer sees the intent.
 
-- Whether the `postgres` role (the function owner) may `delete from auth.users` on hosted Supabase today, and
-  whether that cleanly removes identities, sessions and refresh tokens (cascades inside `auth`). Supabase's own
-  guidance prefers the admin API (which needs the secret key, forbidden by D17). Test N29.
-- After deletion the caller's access token stays valid until `exp`. Option A then finds 0 rows → 403. The client
-  must call `signOut({ scope: 'local' })` right after the RPC.
-- **Reachability:** the browser calls `POST /rest/v1/rpc/delete_my_account`. Under ADR 0003 path A only
-  `/auth/v1/*` is proxied, so this needs **one more exact-path rewrite** (`/rest/v1/rpc/delete_my_account` only,
-  never `/rest/v1/*`), or the call lives in the `/account` entry under path B. A Netlify Function for it is not an
-  option (D0: Functions only for Claude, GitHub, World Bank). Decision for Vera and Nash (Q3).
+### 6.3 The N29 gate and other open points ([unverified], for a dev-project test before shipping)
+
+- **Gate (N29, 08 §5.15): no button unless deletion is complete.** On the **dev** project, after a normal user
+  calls `delete_my_account()`, the owner checks in the SQL editor that **no rows remain for that user id in
+  `auth.identities`, `auth.sessions` and `auth.refresh_tokens`** (plus `auth.users` and `public.profiles`), and
+  that the old refresh token no longer refreshes. Open questions this answers: whether the `postgres` role (the
+  function owner) may `delete from auth.users` on hosted Supabase today, and whether the `auth` tables cascade.
+  **If any of it fails, the "Delete my account" button does not ship.** There is no fallback: the admin API needs
+  the secret key (forbidden, D17) and a Function is not allowed (D0). The owner is then told that deletion is a
+  manual owner step on request (Authentication → Users in the dashboard).
+- After deletion the caller's access token stays valid until `exp`. Option A then finds 0 rows → 403, and
+  `getUser` → 401 on state-changing calls. The client calls `signOut({ scope: 'local' })` right after the RPC.
+- **Reachability (settled in VS2, 08 §5.15 and docs/07):** the browser calls `POST /rest/v1/rpc/delete_my_account`.
+  Under ADR 0003 **path A**: docs/07 rule 1b, an **exact-path** rewrite (no splat, `to` path = `from` path) to the
+  same path on `<ref>.supabase.co`, followed by rule 1c `/rest/*` → 404, plus the static check that rejects any
+  `/rest/` redirect with `*` or `:splat`. Never `/rest/v1/*`. Proven by T12; if T12 fails, rule 1b is removed and
+  the button does not ship (it never changes path A/B). Under **path B**: no rule; the call lives in
+  `account.html`, whose CSP already allows the Supabase origin. Never a Function (D0). The auth wrapper
+  (`src/app/api/auth.ts`) exposes `rpc('delete_my_account')` and **no other** `.rpc()` or `.from()` (lint rule).
+- A JSON body with extra keys (e.g. `{"x":"canary"}`) makes PostgREST look for another signature and fail, so the
+  call cannot carry data anywhere (T12, 08 §5.15).
 - UX: a confirm step ("Delete my account? This removes your email from Mise's sign-in service. Your files on this
   device are not touched."). This is the one destructive action, so a confirm is right here.
 
