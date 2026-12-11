@@ -562,8 +562,9 @@ grant execute on function public.delete_my_account() to authenticated;
 | Re-sign-up with the same email | starts as `user` again |
 
 The volatility check is a `provolatile` assertion, not a mutation: deleting the word would leave the default
-(`volatile`) in place, and declaring it `stable` makes PL/pgSQL refuse the `DELETE` (the feature breaks, nothing
-unsafe happens). The written keyword is there so a reviewer sees the intent.
+(`volatile`) in place, and declaring it `stable` makes PL/pgSQL refuse the `DELETE` with `0A000 DELETE is not
+allowed in a non-volatile function`, row kept [run] (the feature breaks, nothing unsafe happens). The written
+keyword is there so a reviewer sees the intent.
 
 ### 6.3 The N29 gate and other open points ([unverified], for a dev-project test before shipping)
 
@@ -608,14 +609,14 @@ the mistake and confirm a test fails.
 | N6 | Select another user's row by id | SQL, Dev | **0 rows** (assert the count, not an error) |
 | N7 | `anon` (publishable key only) selects `profiles` | SQL, Dev | `42501` |
 | N8 | Later migration grants UPDATE by mistake, user changes role | SQL | guard trigger `42501` |
-| N9 | `POST /rest/v1/rpc/handle_new_user` and `/rpc/custom_access_token_hook` as `authenticated` | SQL, Dev | refused |
+| N9 | `POST /rest/v1/rpc/handle_new_user` and `/rpc/guard_profile_role` as `anon` and `authenticated`; on Dev also confirm no `custom_access_token_hook` exists (none in v1) | SQL, Dev | refused (trigger functions are not callable; `execute` revoked) |
 | N10 | Console request: no token / `Bearer` empty / token in a cookie only | Fn | 401 |
 | N11 | Expired token (beyond 30 s leeway) | Fn | 401 |
 | N12 | Token from another Supabase project (wrong `iss`), even with `user_role: super_admin` | Fn | 401 |
 | N13 | `aud: anon` / `aud` other / `role: anon` / `is_anonymous: true` | Fn | 401 |
 | N14 | `alg: none`; HS256 with a guessed secret; another key with the same `kid`; tampered payload | Fn | 401 |
 | N15 | Valid token of an ordinary user; with `user_metadata.role` or `app_metadata.role = super_admin` | Fn | 403 |
-| N16 | Owner signs out, then replays the old access token before `exp` | Fn, Dev | Documents current behaviour (expected 200 for non-Approve, see §4.5); Approve with the `getUser` check → 401 if that check is adopted |
+| N16 | Owner signs out, then replays the old access token before `exp` | Fn, Dev | Chat turn, job create/cancel, proposal store, Approve → **401** (`getUser`, §4.1 step 8). `GET` list / job poll → 200 (documented and accepted, §4.5). If Dev shows `getUser` still accepts it: report; Approve falls back to the fresh-login rule |
 | N17 | Second account promoted to `super_admin` by mistake (not `AGENTS_OWNER_USER_ID`) | Fn | 403 |
 | N18 | Owner demoted by SQL, next request with the same token | Fn, Dev | Option A: 403 at once |
 | N19 | Owner token, POST with wrong or missing `Origin` | Fn | 403 |
@@ -628,11 +629,14 @@ the mistake and confirm a test fails.
 | N26 | `signInWithOAuth` with `redirectTo` not on the allow list (e.g. `https://evil.example/`) | Dev | lands on the Site URL, never on evil; `returnTo` = `//evil.example` is ignored by the callback page |
 | N27 | `token_hash` confirm link opened in a different browser than the sign-up | Dev | confirmed and signed in there |
 | N28 | Reuse a used reset link / confirm link; GET of the link without a tap (scanner) | Dev | `otp_expired` state on reuse; plain GET does not consume it |
-| N29 | `delete_my_account` (if O2): anon, other user, owner, normal user (+ token after deletion → console 403) | SQL, Dev | as §6.2; identities/sessions gone in Dev |
+| N29 | `delete_my_account` (if Q3 = yes): anon, other user, owner, normal user, read-only transaction / `GET /rest/v1/rpc/delete_my_account`; then the old token on a console Function | SQL, Dev | as §6.2 (GET deletes nothing; console 403). **Gate (§6.3):** on Dev, no rows left for the id in `auth.users`, `auth.identities`, `auth.sessions`, `auth.refresh_tokens`, `public.profiles`, and the old refresh token fails. Any leftover → the button does not ship |
 | N30 | Implicit-flow regression: client created without `flowType: 'pkce'` | unit | test fails (assert the option in the wrapper) |
 | N31 | Wrapper sends `options.data` / `updateUser({ data })` | unit + lint | fails |
 | N32 | `dist/` contains `sb_secret_`, `service_role`, `GOCSPX-`, a JWT secret | CI scan | build fails |
 | N33 | Any table in `public` without RLS | SQL (`select relname from pg_class … where relrowsecurity = false`), Dev | none |
+| N34 | **Typed-code brute force** (§2.4 item 4, 08 §5.5): through the `/auth/v1/*` proxy, N wrong `verifyOtp({ email, token, type: 'recovery' })` codes for one email from IP A until limited; then (a) one attempt from IP B; (b) from IP A, repeat with a forged `X-Forwarded-For` / `X-Real-IP` that changes on every request; (c) the right code from IP A while limited | Dev (with T7) | (a) B is **not** blocked (limits are per client, not per Netlify egress IP). (b) A **stays** blocked: the forged header never resets the limit. (c) Record whether the right code is accepted during the limit window and how many guesses fit in the OTP lifetime. (a) or (b) failing = T7 fails = path B |
+| N35 | `AGENTS_OWNER_USER_ID` unset, empty or not a UUID; owner token, correct Origin | Fn | **503** for everyone, nothing done (never "no pin, skip") |
+| N36 | `/api/insights` and `/api/worldbank` called with and without `Authorization: Bearer <valid token>` (D19) | Fn | Same result both ways (anonymous); the header is ignored and never logged; the browser wrapper never attaches it |
 
 ---
 
@@ -651,7 +655,8 @@ Do these in order. Each step says where; no step needs a secret in Netlify or in
    → no rows; run `select grantee, privilege_type from information_schema.role_table_grants where table_name = 'profiles';`
    → only `SELECT` for `authenticated` (plus owner rows). Send the output to QA1.
 5. **Auth settings** (§2.5): Confirm email on, Confirm phone on, minimum password length, anonymous sign-ins off,
-   manual linking off, JWT expiry.
+   manual linking off, OTP expiry ≤ 3600 s and the longest OTP length offered, JWT expiry **900 s** (recommended;
+   your call, Q6).
 6. **JWT signing keys:** confirm the project uses **asymmetric** keys (ES256) and the JWKS at
    `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json` lists them [unverified: menu path
    Settings → JWT Keys]. Do not copy the legacy JWT secret anywhere.
@@ -662,22 +667,39 @@ Do these in order. Each step says where; no step needs a secret in Netlify or in
    in Supabase only. Install the bilingual templates (§5) for Confirm signup and Reset password, after O3's
    privacy link and contact address replace the `[PENDING OWNER O3 …]` markers.
 10. **Sign in once** as yourself with Google (2-Step on), then **promote yourself** (§1.3) and set
-    `AGENTS_OWNER_USER_ID` in Netlify.
-11. **GitHub:** secret scanning push protection on (08 §5.12).
-12. Tell the orchestrator which [unverified] items you saw differently in the dashboard; Tam updates this doc.
+    `AGENTS_OWNER_USER_ID` in Netlify. Until it is set, `/api/agents/*` answers 503 (by design).
+11. **Only if you said yes to Q3:** apply `0002_delete_my_account.sql` on `mise-dev`, run N29 with a throwaway
+    user and send QA1 the row counts from `auth.identities`, `auth.sessions` and `auth.refresh_tokens`. Apply it
+    to `mise` only if N29 and T12 pass.
+12. **GitHub:** secret scanning push protection on (08 §5.12).
+13. Tell the orchestrator which [unverified] items you saw differently in the dashboard; Tam updates this doc.
 
 ---
 
-## Decisions proposed (for the orchestrator to route; none is final until reviewed)
+## Decisions
 
-- Migration `0001_profiles.sql` as §1.2 (= the proven knowledge SQL).
-- App routes `/account/callback`, `/account/confirm`, `/account/reset` (UX names) instead of `/auth/callback`.
-- Email links use `token_hash` + a typed code (`verifyOtp`), verified only after a tap; Google stays PKCE redirect.
+**Settled (VS2, 08 §5.3, §5.5, §5.15; D19 owner-confirmed; recorded in decisions.md):**
+- **Role check (§4):** Origin first (state-changing methods) → `jose` JWKS verification (ES256 pinned, `iss` from
+  the env value, `aud: authenticated`, `exp`) → `sub === AGENTS_OWNER_USER_ID` → **option A**: `role ===
+  'super_admin'` from the caller's own `profiles` row (caller's token + publishable key, RLS). State-changing
+  requests also call `auth.getUser(token)`. Unset pin or any lookup failure → **503** (fail closed). No role
+  cache. **No custom access token hook in v1.**
+- **Account routes:** `/account/callback`, `/account/confirm`, `/account/reset`, the same in path A and B and the
+  only three redirect allow-list entries.
+- **Email links:** `token_hash` (verified only after a tap) plus a typed code (`verifyOtp`); the code is
+  protected only by Supabase's per-IP limits, which must survive the proxy and ignore forged `X-Forwarded-For`
+  (T7, N34). Google stays a same-browser PKCE redirect.
+- **`delete_my_account()`:** approved with `volatile` declared (done) and the **N29 gate**; reached by the
+  exact-path rewrite under path A (T12) or from `account.html` under path B; never `/rest/v1/*`, never a Function.
+  Ships only if the owner says yes (Q3).
+- **D19:** `/api/insights` and `/api/worldbank` stay anonymous (no login, token ignored and never logged).
+  Supabase stores account data only (`auth.users`, `public.profiles`).
+
+**Still proposed (for the orchestrator to route; not final until reviewed):**
+- Migration `0001_profiles.sql` as §1.2 (= the proven knowledge SQL); QA1 and the architect review.
 - `signOut({ scope: 'local' })` for the button; `signOut({ scope: 'others' })` after a password reset.
-- Role check: **option A + owner pin**, Origin first; `jose` with ES256/iss/aud/exp (VS2 to settle).
 - Bilingual single template per email type; no locale in `user_metadata`.
-- No *before user created* hook; no custom access token hook in v1.
-- Account deletion possible via `delete_my_account()` (owner refused), pending O2 and a dev-project test.
+- No *before user created* hook.
 
 ## Open questions for the owner
 
@@ -685,10 +707,10 @@ Do these in order. Each step says where; no step needs a secret in Netlify or in
 |---|---|---|
 | Q1 | Custom SMTP provider for email sign-up and reset, or launch with Google only? (= 08 Q4) | Google-only until an SMTP provider is chosen |
 | Q2 | Minimum password length | 10, no composition rules |
-| Q3 | Offer "Delete my account" (UX O2)? It needs one more exact-path rewrite or the `/account` entry | Yes, with the owner account excluded |
+| Q3 | Offer "Delete my account" (UX O2)? It needs one exact-path rewrite under path A (docs/07 rule 1b, T12) or the `/account` entry under path B | Yes, with the owner account excluded, **only if N29 passes** (§6.3); security has no objection (08 §5.15) |
 | Q4 | If N22 (pre-account-takeover) fails on the dev project: disable email sign-up until fixed? | Yes |
 | Q5 | Bilingual emails: Vietnamese block first or English first? | Owner's audience decides |
-| Q6 | JWT expiry: keep 1 h or shorten to 15 min? | Vera to advise; 15 min if refresh traffic is fine |
+| Q6 | JWT (access token) expiry in the Supabase dashboard (= 08 open question 7) | **900 s (15 min)**, recommended by Vera in VS2 (08 §5.3); still your call. It bounds how long a signed-out token can read the console |
 
 ## Sources
 
@@ -700,7 +722,11 @@ Read and run on 2026-12-11:
   `GoTrueClient.js` (`PASSWORD_RECOVERY` after `verifyOtp` recovery, PKCE exchange).
 - `knowledge/supabase-auth-engineer/` notes and examples 01–03 (`node knowledge/_harness/run-all.cjs
   supabase-auth-engineer`: 3/3 pass).
-- SA1 scratch test of `delete_my_account` (PGlite 0.6.3, 13/13 pass incl. 3 mutations); not committed.
+- SA1 scratch test of `delete_my_account` (PGlite 0.6.3): 15/15 pass incl. 3 mutations, re-run 2026-12-11 after
+  adding `volatile` (new checks: `provolatile = 'v'`; a read-only transaction gets `25006` and deletes nothing).
+  Separate check: a `stable` variant fails with `0A000`, row kept. Not committed.
+- [08-agent-console-security.md](08-agent-console-security.md) §5.3, §5.5, §5.13, §5.15 (VS2 decisions) and
+  [decisions.md](decisions.md) D19.
 
 **Not fetched (blocked from this session; every [unverified] point depends on these):**
 - https://supabase.com/docs/guides/auth/passwords
