@@ -29,5 +29,5 @@ Then: blockers, decisions needed, what ships next. Plain language, no internal j
 ## Phase leads (from the roster)
 Design: Architect, Wren, Sable · Data engine: Data-Profiling · Dashboard: Data-Viz ·
 Starter Kit: BI Expert · Insights: Insight Writer · Shell/PWA: Frontend + PWA ·
-Agent Console: Agent-Console Engineer · Quality: QA · Deploy: Netlify Engineer ·
+Agent Console: Agent-Console Engineer · Accounts and auth: Supabase Auth Engineer · Quality: QA · Deploy: Netlify Engineer ·
 Gates: Security & Privacy reviews anything touching data flow, Functions, secrets or the console.

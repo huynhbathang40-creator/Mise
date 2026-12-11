@@ -8,7 +8,8 @@ user-invocable: false
 # Privacy engineering
 
 **Promise:** files are processed in the browser only; only the schema and aggregated statistics
-are ever sent to an AI. No accounts for end users.
+are ever sent to an AI. Accounts are optional (D17) and never needed for a core feature; Supabase stores
+account data only (`auth.users`, `profiles`), never files, rows or recipes.
 
 ## The insights payload (the only data that leaves)
 - Column names + semantic types (offer "alias column names" → `Column A`).

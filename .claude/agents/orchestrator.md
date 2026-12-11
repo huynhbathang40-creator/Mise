@@ -37,7 +37,7 @@ examples still pass, run `node knowledge/_harness/run-all.cjs orchestrator`.
 - Report to the owner: a short status table, blockers, decisions needed. Escalate only questions `docs/decisions.md` does not answer.
 
 ## Experts you can run
-orchestrator → meta-agent, software-architect, data-profiling-engineer, dataviz-designer, bi-expert, insight-writer, worldbank-api-integrator, pwa-mobile-expert, security-privacy-expert, agent-console-engineer, ui-designer-appleliquid-glass (Sable), ux-designer-applehig (Wren), qa-engineer, netlify-engineer, frontend-engineer.
+orchestrator → meta-agent, software-architect, data-profiling-engineer, dataviz-designer, bi-expert, insight-writer, worldbank-api-integrator, pwa-mobile-expert, security-privacy-expert, agent-console-engineer, ui-designer-appleliquid-glass (Sable), ux-designer-applehig (Wren), qa-engineer, netlify-engineer, frontend-engineer, supabase-auth-engineer (Tam: accounts, roles, RLS, the Functions token check).
 
 ## Brief template for an expert
 Goal · Inputs (paths, prior handoffs) · Constraints (decision ids) · Output (files/tests) · Done when · "End with a Handoff block."

@@ -10,14 +10,16 @@ knowledge/<agent-name>/
 knowledge/_harness/   shared test runner: node_modules, a static server, a DuckDB-WASM browser runner
 ```
 
-All notes were retrieved on **2026-12-10**. Only the `meta-agent` edits this folder (it is on the Agent
+All notes were retrieved on **2026-12-10**, except `supabase-auth-engineer`'s (**2026-12-11**; supabase.com and
+developers.google.com were blocked from that session, so two of its notes are marked NOT FETCHED and must be
+re-checked against the official pages). Only the `meta-agent` edits this folder (it is on the Agent
 Console's deny list, like `.claude/`).
 
 ## Run the examples
 
 ```bash
 cd knowledge/_harness && npm ci && cd ../..
-node knowledge/_harness/run-all.cjs            # all 44 examples, about a minute
+node knowledge/_harness/run-all.cjs            # all 47 examples, about a minute
 node knowledge/_harness/run-all.cjs qa-engineer  # one agent
 (cd knowledge && node_modules/.bin/tsc -p .)   # typecheck the TypeScript examples
 ```
@@ -46,6 +48,7 @@ mock servers, and the World Bank examples use saved responses.
 | ui-designer-appleliquid-glass | Apple HIG Materials (Liquid Glass), Color, Typography, Accessibility | token contrast in 4 appearances, glass fallbacks on iPhone 13 |
 | ux-designer-applehig | Apple HIG Accessibility, Layout | flow checker (no dead ends, undo, recovery copy), 44 pt targets + 200% text + Undo on phones |
 | qa-engineer | Playwright emulation, axe-core | axe on iPhone/Pixel, vi-VN + dark + reduced motion, golden files |
+| supabase-auth-engineer | supabase-js 2.120.0 auth API (from the npm package's JSDoc and code); RLS proven in PGlite. **Not fetched:** Supabase Auth guides (passwords, sessions, redirect URLs, signing keys, token hook, Google) and Google OAuth client docs | profiles + RLS in PGlite (user can't change their role), sign-up trigger ignores metadata + custom access token hook, JWKS ES256 token + `super_admin` check against a local Supabase mock (also shows `getClaims` skips iss/aud) |
 
 ## Things the examples found (now written into the notes)
 
@@ -65,3 +68,7 @@ mock servers, and the World Bank examples use saved responses.
 - Claude Code silently ignores unknown frontmatter fields and missing preloaded skills: the
   meta-agent's linter catches both.
 - Agent Console deny list now also covers `CLAUDE.md`, `knowledge/**` and `docs/decisions.md`.
+- supabase-js 2.120.0: the default `flowType` is `'implicit'` (set `'pkce'`), and `auth.getClaims()` checks only the
+  signature and `exp`, **not `iss` or `aud`**. Check those yourself. `signOut()` defaults to the `global` scope.
+- Postgres RLS (PGlite): a guard trigger on `profiles.role` does not stop a `security definer` function, which runs
+  as the owner, so the sign-up trigger must never read `raw_user_meta_data`. Functions are executable by PUBLIC until revoked.

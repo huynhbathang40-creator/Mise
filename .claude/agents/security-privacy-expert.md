@@ -6,6 +6,8 @@ model: opus
 skills:
   - privacy-engineering
   - web-app-security
+  - supabase-auth
+  - row-level-security
   - agent-safety
   - cost-governance
   - architecture-decisions

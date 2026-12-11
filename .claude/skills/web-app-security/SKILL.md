@@ -12,9 +12,11 @@ user-invocable: false
   frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. No CDNs (self-host DuckDB, SheetJS).
 - Headers: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
   `Permissions-Policy` minimal, HSTS.
-- **Auth for `/api/agents/*` (D1):** verify the Supabase JWT server-side (JWKS signature or
-  `auth.getUser`), check `exp`, require `app_metadata.role === "super_admin"` (never `user_metadata`).
-  The service-role key is never used in the browser. The UI route is not a security boundary.
+- **Auth for `/api/agents/*` (D1, D17):** on every request verify the Supabase JWT server-side against the JWKS
+  (ES256 pinned, `iss`, `aud: authenticated`, `exp`; `auth.getClaims` alone skips `iss`/`aud`), then require
+  `super_admin` from `public.profiles.role` (own row under RLS, or the hook claim; VS2 decides). Never `user_metadata`.
+  No secret / service-role key anywhere, browser or Functions. The UI route is not a security boundary.
+  Details: skills `supabase-auth`, `row-level-security`.
 - **CSRF / origin:** POSTs require `Origin` = site URL and a bearer token (not cookies).
 - **Rate limits:** `config.rateLimit` (or Blobs counters) on `/api/insights`, `/api/worldbank`, `/api/agents/*`.
 - **Secrets:** only in Netlify env vars (secret, Functions scope, production). Never `VITE_*`. CI

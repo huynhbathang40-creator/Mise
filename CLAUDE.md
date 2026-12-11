@@ -10,7 +10,7 @@ and a Starter Kit download. Files are processed **in the browser only**.
 
 ## The team
 
-The project is run by 16 expert subagents in `.claude/agents/`. Each one has a model, a first
+The project is run by 17 expert subagents in `.claude/agents/`. Each one has a model, a first
 name, a personality and a set of skills (see `docs/agent-brains.md`). Skills live in `.claude/skills/<skill-name>/SKILL.md` and are
 preloaded into each agent through its `skills:` field.
 
@@ -32,6 +32,7 @@ preloaded into each agent through its `skills:` field.
 | `qa-engineer` (Tess) | sonnet | Tests, E2E on phones, axe, cross-tool checks; release sign-off |
 | `netlify-engineer` (Nash) | sonnet | Netlify Free plan hosting, Functions, Blobs, env vars, deploys |
 | `frontend-engineer` (Rhea) | sonnet | React app shell, routing, state, i18n, components |
+| `supabase-auth-engineer` (Tam) | opus | Optional accounts (email+password, Google), `profiles` role + RLS, token and `super_admin` check in Functions |
 
 ## Knowledge
 
@@ -71,9 +72,13 @@ examples with `node knowledge/_harness/run-all.cjs` (after `npm ci` in `knowledg
 - Insights: `claude-haiku-5-5` by default, `claude-sonnet-5-5` only as a fallback, and template
   sentences when neither works. Numbers come from code. There is no paid LLM eval; the owner
   reviews the Vietnamese.
-- **Agent Console** is at `/agents` on the same site, behind a Supabase login with the
-  `super_admin` role only. Chat uses each agent's own model. A separate Anthropic workspace
-  holds the console key and has a spend limit.
+- **Agent Console** is at `/agents` on the same site. Only a `super_admin` can open it, chat or
+  Approve. The role lives in the Supabase `public.profiles.role` column (D17), and every
+  `/api/agents/*` Function checks the access token and the role on every request. Chat uses
+  each agent's own model.
+- **One Anthropic workspace** with a $10 monthly spend limit, plus daily token budgets in
+  Netlify Blobs: 100k for insights and 300k for the Agent Console, with a hard stop (D15).
+  The repo is public: never commit secrets.
 - **Approve** makes one atomic Git Data API commit straight to `main`: no branch, no deploy
   preview, no Promote step. Deploy Previews are off. GitHub access uses a fine-grained PAT (this
   repo only, Contents: read and write, 90-day expiry), with server-side allow/deny path lists.
@@ -81,7 +86,11 @@ examples with `node knowledge/_harness/run-all.cjs` (after `npm ci` in `knowledg
 - v1 has no chat Q&A and no warehouse connectors: files and World Bank samples only.
 - Soft size limits are shown in the UI: 50 MB CSV / 10 MB XLSX on mobile.
 - Stack: Vite + TypeScript + React, vite-plugin-pwa, SheetJS, Apache ECharts, Netlify Blobs.
-- No end-user accounts. **No pricing or payment pages anywhere.**
+- **Optional end-user accounts** with Supabase Auth (D17): email and password (sign up, log in,
+  log out, forgot password) and Continue with Google. Every core feature works without an
+  account. A `profiles` table with RLS holds the role (default `user`); nobody can change their
+  own role. Only the Supabase project URL and publishable key are used, never the secret
+  (service-role) key. **No pricing or payment pages anywhere.**
 
 ## Editing the team
 

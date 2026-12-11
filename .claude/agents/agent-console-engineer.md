@@ -13,6 +13,7 @@ skills:
   - rest-api-integration
   - typescript-react-vite
   - web-app-security
+  - supabase-auth
   - agent-safety
   - test-engineering
   - team-handoff

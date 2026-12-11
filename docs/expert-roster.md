@@ -3,14 +3,19 @@
 **Fixed decision:** Mise is a PWA on Netlify. It is a static front end, and **all file
 processing runs in the browser** (DuckDB-WASM + SheetJS in a Web Worker). **Netlify Functions
 are used only for the Claude API and GitHub calls** (plus the thin World Bank proxy from
-[10](10-sample-data-world-bank.md)). There are no other servers. Every agent below works inside
-this constraint and must push back on any design that moves user data to a server.
+[10](10-sample-data-world-bank.md)). There are no other servers. Supabase Auth provides **optional**
+end-user accounts and the `super_admin` role for `/agents` (decision D17); it stores account data only, never
+files or rows. Every agent below works inside this constraint and must push back on any design that moves user
+data to a server.
 
 This roster has the 15 required roles plus **one added role, the Frontend Engineer**. Every
 other role designs a part or owns an engine, but the app needs someone who builds and owns the
 React shell, routing, state and i18n plumbing that joins all the parts. No other roles are added:
 accessibility, localization, performance and docs are shared skills (see the matrix), not
 separate agents.
+
+On 2026-12-11 the owner added a 17th role, the **Supabase Auth Engineer** (decision D17), because optional
+accounts, roles and row level security are a security-critical area that no existing role owned.
 
 Agent files will live in `.claude/agents/<slug>.md`, which is the list the Agent Console reads
 ([08](08-agent-console-security.md)). The "Persona" and "Model" columns match the agent files; reasons are in [agent-brains.md](agent-brains.md). Originally the model column was a suggestion: Opus for roles that need
@@ -37,6 +42,7 @@ tune it.
 | 14 | **QA Engineer** (`qa-engineer`) | **Tess** | sonnet | Owns quality: test strategy, fixtures, golden files, Playwright E2E on iPhone/Pixel profiles, axe accessibility checks, performance and file-size limits, the LLM number-leak eval and release sign-off. |
 | 15 | **Netlify Engineer** (`netlify-engineer`) | **Nash** | sonnet | Owns hosting and delivery: `netlify.toml`, headers and CSP, Functions config and limits, Blobs stores, environment variables and contexts, deploy previews, build pipeline, rollbacks and observability. |
 | 16 | **Frontend Engineer** (`frontend-engineer`) *(added)* | **Rhea** | sonnet | Builds and owns the React + Vite + TypeScript app shell: routing, state, worker messaging, i18n plumbing, and turning Sable's and Wren's designs into components that every feature plugs into. |
+| 17 | **Supabase Auth Engineer** (`supabase-auth-engineer`) *(added, D17)* | **Tam** | opus | Owns optional accounts: email+password sign up, log in, log out, forgot password and Continue with Google; PKCE sessions and redirect URLs; the `profiles` table with its role column, row level security and sign-up trigger; and the token + `super_admin` check in every `/api/agents/*` Function. Uses only the project URL and publishable key. |
 
 ### Who works when
 
@@ -45,7 +51,8 @@ tune it.
 | Design | Software Architect, Wren (UX), Sable (UI) | Security & Privacy, Data-Viz, Orchestrator |
 | Build: data and kit | Data-Profiling Engineer, Power BI & Tableau Expert | Insight Writer, Data-Viz, Frontend |
 | Build: app and platform | Frontend Engineer, PWA Expert, Netlify Engineer | World Bank Integrator, Sable, Wren |
-| Build: Agent Console | Agent-Console Engineer | Security & Privacy, Netlify Engineer, Meta Agent |
+| Build: accounts and auth | Supabase Auth Engineer | Security & Privacy, Frontend Engineer, Wren (UX), Netlify Engineer, QA Engineer |
+| Build: Agent Console | Agent-Console Engineer | Security & Privacy, Supabase Auth Engineer, Netlify Engineer, Meta Agent |
 | Test | QA Engineer | every builder (unit tests for their own code) |
 | Deploy and run | Netlify Engineer, Orchestrator | Security & Privacy (go-live review), Agent-Console Engineer (Console operations), Meta Agent (agent upkeep) |
 
@@ -110,10 +117,12 @@ who need the skill to do their own job.
 
 | Skill | Owner | Also used by |
 |---|---|---|
-| Privacy engineering (aggregates-only payloads, PII detection and masking, small-cell suppression, "what we send" panel) | Security & Privacy | Insight Writer, Data-Profiling Engineer, Software Architect |
-| Web application security (CSP, CSRF, auth, session handling, rate limiting, secrets never in the bundle) | Security & Privacy | Netlify Engineer, Agent-Console Engineer, Software Architect |
+| Privacy engineering (aggregates-only payloads, PII detection and masking, small-cell suppression, "what we send" panel) | Security & Privacy | Insight Writer, Data-Profiling Engineer, Software Architect, Supabase Auth Engineer |
+| Web application security (CSP, CSRF, auth, session handling, rate limiting, secrets never in the bundle) | Security & Privacy | Netlify Engineer, Agent-Console Engineer, Software Architect, Supabase Auth Engineer |
 | Agent safety (path allow/deny lists, propose-only tools, human approval, prompt-injection hygiene) | Security & Privacy | Agent-Console Engineer, Meta Agent |
-| Test engineering (Vitest, golden files, fast-check, MSW, Playwright mobile, axe) | QA Engineer | every builder writes unit tests for their own module: Data-Profiling, Power BI & Tableau, Insight Writer, Frontend, Agent-Console, Netlify, World Bank |
+| Supabase Auth (email+password and Google sign-in, PKCE sessions, redirect URLs, JWKS token check, `super_admin` gate; skill `supabase-auth`) | Supabase Auth Engineer | Security & Privacy, Agent-Console Engineer, Frontend Engineer |
+| Row level security (profiles role, policies, grants, sign-up trigger, token hook, PGlite tests; skill `row-level-security`) | Supabase Auth Engineer | Security & Privacy |
+| Test engineering (Vitest, golden files, fast-check, MSW, Playwright mobile, axe) | QA Engineer | every builder writes unit tests for their own module: Data-Profiling, Power BI & Tableau, Insight Writer, Frontend, Agent-Console, Netlify, World Bank, Supabase Auth |
 | Cross-tool verification (open the kit in Power BI Desktop / Tableau Public, compare numbers with DuckDB) | QA Engineer | Power BI & Tableau Expert |
 
 ## 3. Rules every agent follows
@@ -121,7 +130,7 @@ who need the skill to do their own job.
 1. **No user data leaves the browser.** Only the schema and aggregates go to `/api/insights`.
    Anything else needs a Security & Privacy review.
 2. **Functions exist only for Claude, GitHub and the whitelisted World Bank proxy.** There are no
-   new servers or databases. (Supabase Auth is used only to log the owner into `/agents`, decision D1.) Netlify Blobs is the only state store, for counters, jobs and proposals.
+   new servers or databases. (Supabase Auth provides optional end-user accounts and the `super_admin` gate for `/agents`, decisions D1 and D17; it stores account data only.) Netlify Blobs is the only state store, for counters, jobs and proposals.
 3. **Numbers come from code.** No agent lets an LLM write a number, a DAX formula or a SQL query
    that ships to users.
 4. **Agents propose, humans approve.** In the Agent Console, no agent can commit, and the path

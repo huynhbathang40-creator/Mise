@@ -51,7 +51,7 @@ const skillDirs = new Set(readdirSync(join(root, '.claude/skills')));
 for (const a of agents) for (const s of a.skills) if (!skillDirs.has(s)) errors.push(`${a.name}: missing skill ${s}`);
 
 const byName = Object.fromEntries(agents.map((a) => [a.name, a]));
-const pass = errors.length === 0 && agents.length === 16
+const pass = errors.length === 0 && agents.length === 17     // 16 + supabase-auth-engineer (D17)
   && byName.orchestrator?.canDelegate === true
   && agents.filter((a) => a.canDelegate).length === 1               // only the orchestrator has Agent
   && byName['ux-designer-applehig']?.personality.startsWith('You are Wren')

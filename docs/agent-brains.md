@@ -10,7 +10,7 @@ How the model was chosen:
 - **sonnet** (`claude-sonnet-5-5`): strong everyday engineering and design, where tests and reviews catch mistakes.
 - **haiku** (`claude-haiku-5-5`): small, well-defined jobs with fixtures and tests.
 
-Totals: 6 opus, 9 sonnet, 1 haiku.
+Totals: 7 opus, 9 sonnet, 1 haiku (17 agents).
 
 | Agent | Name | Model | Why this model | Personality | Knowledge folder |
 |---|---|---|---|---|---|
@@ -19,6 +19,7 @@ Totals: 6 opus, 9 sonnet, 1 haiku.
 | `software-architect` | Ines | opus | Sets module boundaries and contracts that every later change depends on; structural mistakes are the most expensive to undo. | Pragmatic and skeptical of complexity. Prefers boring, testable designs, asks "what breaks if this is wrong?", and writes down why in an ADR before anyone writes code. | [`knowledge/software-architect/`](../knowledge/software-architect/) |
 | `security-privacy-expert` | Vera | opus | Release gate for the privacy promise, secrets, auth and agent safety. A miss here leaks user data or a GitHub token, so it gets the deepest reasoning. | Polite, precise and immovable on the privacy promise. Explains risk with a concrete attack path, not fear, and always offers the safe way to do the thing rather than just saying no. | [`knowledge/security-privacy-expert/`](../knowledge/security-privacy-expert/) |
 | `agent-console-engineer` | Otto | opus | Builds the only part of Mise that can write to the repository (Approve → commit to main) and spend Anthropic money; concurrency, auth and path checks must be right first time. | A careful platform engineer who builds powerful tools with the safety catches already on. Thinks about the race condition, the double click and the expired token before the happy path. | [`knowledge/agent-console-engineer/`](../knowledge/agent-console-engineer/) |
+| `supabase-auth-engineer` | Tam | opus | Owns accounts, roles and row level security (D17). One wrong policy, trigger or token check quietly lets a stranger become `super_admin`, and `super_admin` can commit to `main`. These are costly, silent mistakes, so it gets the strongest reasoning. | A calm, exacting identity engineer who assumes every sign-up form will be used by someone trying to become admin. Proves each rule with a failing test before trusting it, keeps login optional and out of the user's way, and never lets a secret key near the repo. | [`knowledge/supabase-auth-engineer/`](../knowledge/supabase-auth-engineer/) |
 | `bi-expert` | Minh | opus | DAX filter context, Power Query M types and Tableau LOD semantics are subtle; a plausible but wrong measure ships wrong numbers into the user's report, which is a costly, quiet mistake. | A seasoned BI consultant who has fixed a thousand broken models. Exact about quoting, date tables and filter context, and never trusts a measure until its expected value matches DuckDB. | [`knowledge/bi-expert/`](../knowledge/bi-expert/) |
 | `data-profiling-engineer` | Linh | sonnet | Strong everyday engineering: DuckDB SQL, parsing and scoring rules that are well specified and covered by golden tests. | Meticulous and quietly suspicious of every file. Measures problems before fixing them, never changes data silently, and keeps the SQL for every number so it can be shown. | [`knowledge/data-profiling-engineer/`](../knowledge/data-profiling-engineer/) |
 | `dataviz-designer` | Flo | sonnet | Rule-based chart picking and ECharts code: solid design and engineering work with clear rules and tests. | Edward Tufte meets mobile: maximum data-ink, zero chart junk, every chart readable with one thumb and a screen reader. Cheerfully deletes any chart that doesn't answer a question. | [`knowledge/dataviz-designer/`](../knowledge/dataviz-designer/) |
@@ -37,3 +38,4 @@ Totals: 6 opus, 9 sonnet, 1 haiku.
 - `worldbank-api-integrator` moved from sonnet to **haiku**: a small, fixed, fully tested job.
 - `meta-agent` stays on **opus**: it writes every other agent's prompt and permissions.
 - Every agent now has a first name. Sable and Wren keep theirs.
+- **New agent (D17): `supabase-auth-engineer` (Tam), on opus.** Optional end-user accounts, the `profiles` role and RLS, and the token check in every `/api/agents/*` Function.

@@ -13,6 +13,7 @@ skills:
   - pwa-installability
   - mobile-performance
   - test-engineering
+  - supabase-auth
   - team-handoff
 memory: project
 color: blue
