@@ -1,0 +1,48 @@
+{
+  "mise_recipe": 1,
+  "name": "Integer per file",
+  "created": "2026-12-11T09:00:00Z",
+  "source": {
+    "kind": "csv",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "header_row": 1,
+    "sheet": null,
+    "expected_columns": [
+      {
+        "name": "Qty",
+        "type": "integer"
+      },
+      {
+        "name": "Units",
+        "type": "integer"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "op": "cast",
+      "column": "Qty",
+      "to": "integer",
+      "number_format": {
+        "label": "none",
+        "decimal": ".",
+        "group": null,
+        "source": "none_needed"
+      }
+    },
+    {
+      "id": "s2",
+      "op": "cast",
+      "column": "Units",
+      "to": "integer",
+      "number_format": {
+        "label": "none",
+        "decimal": ".",
+        "group": null,
+        "source": "none_needed"
+      }
+    }
+  ]
+}

@@ -56,6 +56,34 @@ export const numberFormatCheckSchema = z
   .strict();
 export type NumberFormatCheck = z.infer<typeof numberFormatCheckSchema>;
 
+/**
+ * What Auto-Clean needs and the issue cards show, measured by the engine (added in Phase B wave 1; the content owner
+ * proposes it, architect review pending). Optional so older stored profiles still parse. Local only: never in an
+ * `InsightPayload`.
+ */
+export const columnHintsSchema = z
+  .object({
+    /** Cells with leading or trailing white space (the `mise_trim` set). */
+    padded: count,
+    /** Cells that are present but are a missing token (`N/A`, `-`...): the `nullify_tokens` candidates. */
+    pseudo_null: count,
+    /** Text values that differ only by case (after trim). */
+    case_variants: z.boolean(),
+    /** strptime patterns that parse at least one value, in a fixed order. Both day/month orders appear when both parse. */
+    date_formats: z.array(z.string().max(32)).max(16),
+    /** Numeric columns whose every non-missing value fits the format: whole numbers and the measured DECIMAL size. */
+    numeric: z
+      .object({
+        whole: z.boolean(),
+        precision: z.number().int().min(1).max(38),
+        scale: z.number().int().min(0).max(38),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type ColumnHints = z.infer<typeof columnHintsSchema>;
+
 export const columnProfileSchema = z
   .object({
     index: count,
@@ -78,6 +106,7 @@ export const columnProfileSchema = z
     q75: num,
     date_order: dateOrderCheckSchema.nullable(),
     number_format: numberFormatCheckSchema.nullable(),
+    hints: columnHintsSchema.optional(),
   })
   .strict();
 export type ColumnProfile = z.infer<typeof columnProfileSchema>;

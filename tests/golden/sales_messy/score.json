@@ -1,0 +1,71 @@
+{
+  "config_version": 1,
+  "rows": 16,
+  "columns": 7,
+  "issues": [
+    {
+      "id": "missing_values",
+      "affected": 3,
+      "denominator": 112,
+      "severity": 0.0268,
+      "weight": 30,
+      "importance": 1,
+      "penalty": 0.8036,
+      "sql": "missing_cells"
+    },
+    {
+      "id": "duplicate_rows",
+      "affected": 2,
+      "denominator": 16,
+      "severity": 0.125,
+      "weight": 20,
+      "importance": 1,
+      "penalty": 2.5,
+      "sql": "duplicate_rows"
+    },
+    {
+      "id": "wrong_or_mixed_types",
+      "affected": 1,
+      "denominator": 7,
+      "severity": 0.1429,
+      "weight": 25,
+      "importance": 1,
+      "penalty": 3.5714,
+      "sql": "wrong_types"
+    },
+    {
+      "id": "outliers",
+      "affected": 1,
+      "denominator": 30,
+      "severity": 0.0333,
+      "weight": 10,
+      "importance": 1,
+      "penalty": 0.3333,
+      "sql": "outliers"
+    },
+    {
+      "id": "inconsistent_categories",
+      "affected": 2,
+      "denominator": 3,
+      "severity": 0.6667,
+      "weight": 10,
+      "importance": 1,
+      "penalty": 6.6667,
+      "sql": "categories"
+    },
+    {
+      "id": "structure",
+      "affected": 0,
+      "denominator": 7,
+      "severity": 0,
+      "weight": 5,
+      "importance": 1,
+      "penalty": 0,
+      "sql": "structure"
+    }
+  ],
+  "penalty_total": 13.875,
+  "score": 86.1,
+  "band": "needs_a_little_prep",
+  "provisional": true
+}

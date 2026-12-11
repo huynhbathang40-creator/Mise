@@ -20,7 +20,7 @@ can already say "Needs your answer". Rules this UX relies on (to be fixed by the
 | Case | Example | What the user sees |
 |---|---|---|
 | **Ambiguous column**: at least one text value fits `nn/nn/yyyy` (also `-` or `.` separators) with both parts 1 to 12 and different from each other, **and no value in the column proves the order** | `05/11/2026` alone | The question (this spec) |
-| **Proven by the data**: some value has a first part above 12 (`25/11/2026`: day first) or a second part above 12 (`11/25/2026`: month first) and no value contradicts it | `05/11/2026` plus `25/11/2026` | **No question.** The order is recorded as `confirmed_by: "evidence"`. The Preview shows one line "Dates read as day/month, because `25/11/2026` can only be day first" with a Change link |
+| **Proven by the data**: some value has a first part above 12 (`25/11/2026`: day first) or a second part above 12 (`11/25/2026`: month first) and no value contradicts it | `05/11/2026` plus `25/11/2026` | **No question.** The order is recorded as `day_month_order.source: "evidence"`. The Preview shows one line "Dates read as day/month, because `25/11/2026` can only be day first" with a Change link |
 | **Mixed**: the column holds both proofs (a `25/11/2026` and a `11/25/2026`) | | The question, with the **mixed** variant (see "Variants") |
 | **Not ambiguous**: ISO `2026-11-05`, month names `Nov 4 2026`, equal parts `05/05/2026`, 4-digit-first | | Nothing. These rows in a mixed-format column are never affected by the choice |
 | **No such column** | | Step is skipped. Auto-Clean goes straight to Preview. No empty screen, no message |
@@ -45,7 +45,7 @@ flowchart TD
   q1 -->|"Back / Close"| score
   preview -->|"Change date order (link)"| q1
   preview -->|"Apply"| dash["Dashboard"]
-  dash --> recipe["Recipe saved with day_order"]
+  dash --> recipe["Recipe saved with day_month_order"]
   recipe -.->|"next month"| replay["Replay: same order, shown, not asked"]
   replay -->|"data contradicts saved order"| conflict["Conflict screen"]
 ```
@@ -94,7 +94,7 @@ Order of evidence for the suggestion, first match wins. The reason is always sho
 5. Otherwise **nothing preselected** and Continue stays disabled. (C is never preselected.)
 
 A suggestion is a convenience, not a guess that gets recorded without the person's tap: the recipe stores
-`confirmed_by: "user"` only after Continue.
+`day_month_order.source: "user"` only after Continue.
 
 ### Variants
 
@@ -143,26 +143,27 @@ An issue card for the column sits with the other date issues:
   dismissed or until the next navigation: "Cleaned. Dates in {column} were read as {order}." with **Undo** (restores the
   pre-clean state, focus moves to Undo as in the knowledge example).
 
-## What the recipe records (propose to architect, ADR 0007)
+## What the recipe records (ADR 0007, `src/contracts/recipe.ts`)
 
-Names are proposals. The recipe's existing `parse_date` step (interview 02, `s4`) gets these fields:
+The recipe's `parse_date` step (interview 02, `s4`) carries `day_month_order`:
 
 ```json
 {
   "id": "s4", "op": "parse_date", "column": "Order Date",
   "formats": ["%Y-%m-%d", "%d/%m/%Y", "%b %d %Y"],
-  "day_order": "dmy",
-  "confirmed_by": "user",
-  "confirmed_at": "2026-12-11T09:30:00Z",
-  "evidence": { "ambiguous_rows": 3, "proving_rows": 0, "suggested": "dmy", "suggested_reason": "neighbours" }
+  "day_month_order": {
+    "value": "dmy",
+    "source": "user",
+    "evidence": { "day_first": 0, "month_first": 0, "ambiguous": 3 }
+  }
 }
 ```
 
-- `day_order` is one of `"dmy"`, `"mdy"`, `"none"` (option C: no `parse_date` step is emitted for the column; the column stays text and a note is kept).
-- `confirmed_by` is `"user"` or `"evidence"`. **`"guess"` does not exist**: a recipe without a `day_order` for an ambiguous column is invalid and the engine must refuse to run it silently (replay shows the question).
+- `day_month_order.value` is `"dmy"`, `"mdy"` or `"none"`. `"none"` goes only with `source: "none_needed"` (the column has no numeric day/month format, so nothing was asked). Option C ("Don't convert this column") emits **no** `parse_date` step; the column stays text and the Preview keeps a note.
+- `day_month_order.source` is `"user"` (tapped Continue), `"evidence"` (proven by the data) or `"none_needed"`. **`"guess"` does not exist**: a numeric day/month format without `dmy` or `mdy` is invalid and the engine must refuse to run it silently (replay shows the question).
+- `evidence` holds counts only (`day_first`, `month_first`, `ambiguous`), never values. The recipe has **no timestamp**: screens must not show "You chose this on {date}". Example values and the suggestion reason are session-only UI state, not recipe data.
 - The `formats` list for the slash pattern contains **only the chosen order**, so SQL (`try_strptime`) and Power Query M (`Date.FromText` with the matching culture or a split into parts) read it the same way. This is the D13/D14 parity requirement; the emitters belong to Linh and Minh.
-- `confirmed_at`, `evidence` are local-only metadata for the recipe screen and Learn text. They hold no row values.
-- The recipe screen (step list) shows the step as: **Read dates in {column} as day/month**, "You chose this on {date}", with a **Change** control. Deleting the step uses Undo, as in the knowledge example.
+- The recipe screen (step list) shows the step as: **Read dates in {column} as day/month**, "You chose this" (or "Proven by your dates" when `source` is `evidence`), with a **Change** control. Deleting the step uses Undo, as in the knowledge example.
 - Exported M gets a comment line with the same wording, so the BI user knows why the step exists.
 
 ## Next month: replay (same recipe, new file)
@@ -171,21 +172,21 @@ Names are proposals. The recipe's existing `parse_date` step (interview 02, `s4`
 flowchart TD
   open["Open recipe, drop next month's file"] --> match{"Column present\nand still ambiguous?"}
   match -->|"not ambiguous (ISO etc.)"| quiet["No notice; order unused"]
-  match -->|"yes, saved day_order"| fit{"Does the new data\ncontradict it?"}
-  fit -->|"no"| shown["Show choice, don't ask:\n'Dates read as day/month (you chose this on 11 Dec 2026)'"]
+  match -->|"yes, saved day_month_order"| fit{"Does the new data\ncontradict it?"}
+  fit -->|"no"| shown["Show choice, don't ask:\n'Dates read as day/month (you chose this)'"]
   fit -->|"yes: a value proves the other order"| conflict["Conflict screen"]
   match -->|"yes, no saved order\n(new column or earlier ISO-only)"| ask["Ask: the same sheet"]
   shown --> preview["Preview"]
   conflict -->|"Keep my saved order"| keep["Mismatches become empty, counted"]
   conflict -->|"Use the other order this time"| once["This run only; recipe unchanged"]
-  conflict -->|"Update the recipe"| upd["Recipe changed, new confirmed_at"]
+  conflict -->|"Update the recipe"| upd["Recipe changed, source user"]
   keep --> preview
   once --> preview
   upd --> preview
   ask --> preview
 ```
 
-- **Shown, not asked**: the replay summary lists "Dates in {column}: read as {order}. You chose this on {date}. **Change**". It
+- **Shown, not asked**: the replay summary lists "Dates in {column}: read as {order}. You chose this. **Change**". It
   is a line in the same Preview, no extra step, so the monthly routine stays short (the main reason for the recipe).
 - **Conflict screen**: "This file disagrees with your saved date order." Shows the saved order, one value that
   contradicts it (for example `11/25/2026` cannot be day first), the count of such rows, and three options (above).
@@ -236,9 +237,9 @@ Seed EN is a design draft. Placeholders in braces. No VI yet.
 | `dateOrder.preview.misfitShow` | link | Show them | |
 | `dateOrder.done.status` | after Apply | Cleaned. Dates in {column} were read as {order}. | `column`, `order` |
 | `dateOrder.recipe.step` | recipe step name | Read dates in {column} as {order} | `column`, `order` |
-| `dateOrder.recipe.chosen` | recipe step detail | You chose this on {date} | `date` |
+| `dateOrder.recipe.chosen` | recipe step detail | You chose this | |
 | `dateOrder.recipe.none` | step when C | Dates in {column} are kept as text | `column` |
-| `dateOrder.replay.line` | replay summary | Dates in {column} are read as {order}. You chose this on {date}. | `column`, `order`, `date` |
+| `dateOrder.replay.line` | replay summary | Dates in {column} are read as {order}. You chose this. | `column`, `order` |
 | `dateOrder.conflict.title` | conflict screen | This file disagrees with your saved date order | |
 | `dateOrder.conflict.body` | conflict screen | {example} can't be read as {order}. {n} dates in {column} have this problem. | `example`, `order`, `n`, `column` |
 | `dateOrder.conflict.keep` | option | Keep my saved order ({n} dates will be empty) | `n` |
@@ -266,11 +267,11 @@ Seed EN is a design draft. Placeholders in braces. No VI yet.
 | Id | Criterion |
 |---|---|
 | DO-1 | With a column holding `05/11/2026` and ISO rows only, tapping Auto-Clean opens the sheet once, before Preview. With no ambiguous column the sheet never opens. |
-| DO-2 | A column containing `25/11/2026` (or `11/25/2026`) is not asked; the Preview shows the evidence line and `confirmed_by` is `"evidence"` in the recipe. |
+| DO-2 | A column containing `25/11/2026` (or `11/25/2026`) is not asked; the Preview shows the evidence line and `day_month_order.source` is `"evidence"` in the recipe. |
 | DO-3 | A column with both proofs shows the mixed note and the misfit counts; nothing is preselected and Continue is disabled until a choice. |
 | DO-4 | A and B each show the reading of the first example and the date span, both from code; spans for the interview-02 fixture are 1 to 15 November 2026 (day first) and 1 May to 15 November 2026 (month first). |
-| DO-5 | The recipe contains `day_order`, `confirmed_by`, `confirmed_at` for every ambiguous column, and a recipe without `day_order` is rejected by replay (the sheet or conflict screen shows instead). |
-| DO-6 | Replay of the same file shows the saved order with its date and does **not** ask. Replay of a file with a contradicting value shows the conflict screen with no preselection. |
+| DO-5 | The recipe contains `day_month_order` (`value`, `source`, counts-only `evidence`) for every ambiguous column, and a parse_date step without `day_month_order` is rejected by replay (the sheet or conflict screen shows instead). |
+| DO-6 | Replay of the same file shows the saved order and does **not** ask. Replay of a file with a contradicting value shows the conflict screen with no preselection. |
 | DO-7 | The SQL and the Power Query M for the step read `05/11/2026` as the same date (golden test shared with the D14 parity suite). |
 | DO-8 | Close/Back returns to the score with the card still saying "Needs your answer"; reload mid-question reopens the first unanswered question. |
 | DO-9 | Choosing C produces no `parse_date` step for the column and the dashboard does not use it as a time axis. |

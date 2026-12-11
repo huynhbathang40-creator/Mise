@@ -242,7 +242,7 @@ Default fixes (conservative, never destructive without showing):
 | Text numbers / decimal comma / thousands separators | `cast` | `mise_num_<label>(c)` strips by the detected or confirmed number format, then `mise_whole(...)` (BIGINT) only if every value is whole, else `TRY_CAST(... AS DECIMAL(p,s))` (see "Numbers") |
 | Text dates | `parse_date` | `COALESCE(mise_year_ok(try_strptime(mise_trim(c), f1)), mise_year_ok(try_strptime(mise_trim(c), f2)), ...)::DATE`, after the user confirmed any ambiguous day/month order (see "Ambiguous dates") |
 | Exact duplicate rows | `dedupe` | `SELECT * FROM prev QUALIFY row_number() OVER (PARTITION BY <all data columns> ORDER BY _mise_row) = 1 ORDER BY _mise_row` (keeps the first row in file order, like `Table.Distinct`) |
-| Category variants | `standardize_case` | `mise_upper(c)` = `upper(mise_trim(c))` except that `ß` stays `ß` (see "Upper case and ß") or a mapping table |
+| Category variants | `standardize_case` | `mise_upper(c)` = `upper(mise_trim(c))` except that `ß` stays `ß` (see "Upper case and ß" and "Case mapping"; there is no mapping-table mode in v1) |
 | Missing numeric | `fill` (median) *or flag only* | `COALESCE(c::DOUBLE, quantile_cont(c::DOUBLE, 0.5))`; the column becomes `DOUBLE`. Opt-in because filling can bias analysis (explained in Learn mode) |
 | Outliers | `flag` (add `is_outlier_c`) by default. `cap` is opt-in. | fences from `quantile_cont(c::DOUBLE, ...)`; flag is `c::DOUBLE < lo OR c::DOUBLE > hi`; cap is `CASE WHEN c IS NULL THEN NULL ELSE LEAST(GREATEST(c::DOUBLE, lo), hi) END`, and the column becomes `DOUBLE` |
 
@@ -558,6 +558,7 @@ CREATE OR REPLACE MACRO mise_num_en(x) AS CASE WHEN regexp_full_match(mise_trim(
 CREATE OR REPLACE MACRO mise_whole(v) AS TRY_CAST(CASE WHEN regexp_full_match(v, '[+-]?\d+(\.0+)?')
                                                      THEN regexp_replace(v, '\.0+$', '') END AS BIGINT);
 CREATE OR REPLACE MACRO mise_upper(x) AS array_to_string(list_transform(string_split(mise_trim(x), 'ß'), s -> upper(s)), 'ß');
+CREATE OR REPLACE MACRO mise_bool(x) AS CASE lower(mise_trim(x)) WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE END;   -- cast to boolean
 ```
 
 Rules for every step:
@@ -580,6 +581,14 @@ Rules for every step:
 | `flag_outliers` | `WITH f AS (SELECT quantile_cont(c::DOUBLE, 0.25) AS q1, quantile_cont(c::DOUBLE, 0.75) AS q3 FROM prev) SELECT prev.*, (c::DOUBLE < q1 - k*(q3-q1) OR c::DOUBLE > q3 + k*(q3-q1)) AS "is_outlier_<c>" FROM prev, f ORDER BY _mise_row` |
 | `cap_outliers` | the same `f`, then `SELECT prev.* REPLACE (CASE WHEN c IS NULL THEN NULL ELSE LEAST(GREATEST(c::DOUBLE, q1 - k*(q3-q1)), q3 + k*(q3-q1)) END AS c) FROM prev, f ORDER BY _mise_row` |
 | `fill` (median) | `WITH m AS (SELECT quantile_cont(c::DOUBLE, 0.5) AS med FROM prev) SELECT prev.* REPLACE (COALESCE(c::DOUBLE, med) AS c) FROM prev, m ORDER BY _mise_row` |
+| `fill` (value) | `SELECT * REPLACE (COALESCE(c, <literal>) AS c) FROM prev`. The literal is a SQL string when the column is text or `value` is a string, otherwise a plain number (never an exponent). Only NULL is filled: tokens such as `N/A` must be nullified first. DuckDB promotes the type if the value needs it (a fractional value in a `BIGINT` column gives a decimal column); the step card says so. |
+| `fill` (down) | `SELECT * REPLACE (last_value(c IGNORE NULLS) OVER (ORDER BY _mise_row ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS c) FROM prev ORDER BY _mise_row`. Carries the last non-NULL value forward in file order; NULLs before the first value stay NULL. Same as `Table.FillDown`. |
+| `remove_null_rows` | `SELECT * FROM prev WHERE c1 IS NOT NULL AND c2 IS NOT NULL ORDER BY _mise_row`. A row goes if **any** listed column is NULL. Only real NULLs count: nullify tokens first. (An "all columns empty" mode is an open item below.) |
+| `cast` to `date` | `mise_year_ok(try_strptime(mise_trim(c), '%Y-%m-%d'))::DATE`. ISO only, 4-digit year; any other layout is a `parse_date` step with its recorded order. A value that does not read becomes NULL and is counted. |
+| `cast` to `text` | `CAST(c AS VARCHAR)`: `DATE` gives ISO text, `DECIMAL(p,s)` keeps its `s` digits (`25.50`), `BIGINT` plain digits, `BOOLEAN` `true`/`false`. |
+| `cast` to `boolean` | `mise_bool(c)`: after `mise_trim`, the text `true` or `false` in any letter case; everything else is NULL and counted. Not `yes`/`no`/`1`/`0`: M's `Logical.FromText` is documented for true/false only **[memory; bi-expert to verify]**. |
+| `rename` | `SELECT * RENAME ("old" AS "new", ...) FROM prev` (all renames read the original names at once). |
+| `remove_columns` | `SELECT * EXCLUDE ("c", ...) FROM prev`. Removing every column is refused (`BAD_RECIPE`). |
 
 3. **`fill` and `cap` always produce a `DOUBLE` column**, whatever the input type (`BIGINT` and `DECIMAL` included), because a
    median or a fence can have more decimals than the input has, and Power Query's column is `type number`. Learn mode and the
@@ -590,6 +599,15 @@ Rules for every step:
 5. Steps compile from the **effective** recipe for the file (replay rule 7): the engine's per-file measurements (wholeness,
    widened `precision` and `scale`, number-format fit, date-order check) happen before compile, and `recipe.sql` shows the
    effective steps.
+
+**Case mapping (`standardize_case`).** The step's `case` field is a closed set; each value has one SQL rule and one M rule, and the
+schema rejects any other value (`recipe.ts`: `z.literal('upper')` in v1). Adding a row here is a new `mise_recipe` version, an emitter
+pair and a parity golden, never a free-text mapping.
+
+| `case` | SQL (columns not VARCHAR are cast with `::VARCHAR` first) | M (docs/04 5.2) | Notes |
+|---|---|---|---|
+| `upper` | `mise_upper(c)`: `upper(mise_trim(c))` with `ß` kept as `ß` | `Text.Upper(MiseTrim(t), "en-US")` | the `ß` rule above; Vietnamese `đ ư ơ ă ễ` map the same on both sides (measured in DuckDB) |
+| *(not in v1)* `lower`, `title`, a value mapping table (`north` → `North`) | none | none | M throws and SQL throws: a mapping table has no rule on either side, so Auto-Clean never writes one |
 
 Verified in the same run: a `fill` / `cap` / key `dedupe` round trip on an 8-row table with a column named `Am "x"` (quote in
 the name): types `DOUBLE`, `DOUBLE`, `BIGINT` (key dedupe leaves the type alone), 8 → 7 rows, the NULL stays NULL in the cap,
@@ -710,17 +728,20 @@ and is kept in step with it. Mapping:
 |---|---|
 | source csv | `Source = Csv.Document(File.Contents(FilePath), [Delimiter=",", Encoding=65001, QuoteStyle=QuoteStyle.Csv]), Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars=true])` |
 | source xlsx | `Source = Excel.Workbook(File.Contents(FilePath), null, true), Sheet = Source{[Item="Sheet1",Kind="Sheet"]}[Data], Skipped = Table.Skip(Sheet, header_row - 1), Promoted = Table.PromoteHeaders(Skipped, [PromoteAllScalars=true])`. The SQL side reads the same cells through the typed-cell writer in "Excel files: the SheetJS export contract". |
-| trim | `Table.TransformColumns(prev, {{"Customer", MiseTrim, type text}, ...})` where `MiseTrim` passes the 25-character set to `Text.Trim` as a list (docs/04 5.2). The default trim is never used. |
-| nullify_tokens | `Table.ReplaceValue(prev, "N/A", null, Replacer.ReplaceValue, {"Col"})` (one per token) |
+| trim | `Table.TransformColumns(prev, List.Transform({cols}, (c) => {c, each MiseTrim(MiseCellText(_))}))` where `MiseTrim` passes the 25-character set to `Text.Trim` as a list (docs/04 5.2). The default trim is never used. |
+| nullify_tokens | `each let t = MiseCellText(_) in if t is text and List.Contains({<tokens>}, MiseTrim(t)) then null else _` per column (`["*"]` is `Table.ColumnNames(prev)`). **Not `Table.ReplaceValue`**: that compares the untrimmed value, so `" N/A "` would stay while SQL's `mise_trim(c) IN (...)` nullifies it. Exact case on both sides. |
 | parse_date | `MiseDate`: one helper attempt per entry of `formats`, in order, mirroring `strptime` for the token subset (no `Date.FromText`, no culture; docs/04 5.2). It trims first and requires a 4-digit year of 1000 or more, like `mise_trim` and `mise_year_ok`. The order comes from `day_month_order`. |
-| cast | `MiseCast` (with `MiseCanon` and `MiseExact`): trim, strict grammar by `number_format`, then `Int64.Type` only if `to` is `integer` and every value in the refreshed file is whole, else `type number`. No culture argument (docs/04 5.2; see "Numbers" for the parity notes). |
-| dedupe (all columns) | `Table.Distinct(prev)` |
-| dedupe (key) | `Table.Distinct(Table.Buffer(prev), {"Order ID"})`; keeps the first row, like `QUALIFY row_number() OVER (PARTITION BY key ORDER BY _mise_row) = 1` (that `Table.Distinct` keeps the first row is **[memory]**; QA checks it) |
-| standardize_case | `Table.TransformColumns(prev, {{"Region", each if _ is text then Text.Upper(MiseTrim(_), "en-US") else _, type text}})`, with the `ß` rule from "Upper case and ß" once the owner and QA settle it |
-| fill (median) | `Median = List.Percentile(List.RemoveNulls(prev[Amount]), 0.5, [PercentileMode = PercentileMode.ExcelInc]), Filled = Table.ReplaceValue(prev, null, Median, Replacer.ReplaceValue, {"Amount"})`, column `type number`. **Not `List.Median`**: `quantile_cont(c::DOUBLE, 0.5)` is the percentile, so both sides use the same function (docs/04 5.2). |
-| fill down | `Table.FillDown(prev, {"Col"})` |
-| remove rows with null | `Table.SelectRows(prev, each [Amount] <> null)` |
-| cap_outliers (iqr, recompute) | `Vals = List.RemoveNulls(prev[Amount]), Q = List.Percentile(Vals, {0.25, 0.75}, [PercentileMode = PercentileMode.ExcelInc]), Lo = Q{0} - 1.5*(Q{1}-Q{0}), Hi = Q{1} + 1.5*(Q{1}-Q{0}), Capped = Table.TransformColumns(prev, {{"Amount", each if _ = null then null else List.Min({List.Max({_, Lo}), Hi}), type number}})`. The `null` branch matters: SQL's `LEAST`/`GREATEST` would turn a NULL into the fence, so the SQL has the same explicit `CASE`. |
+| cast integer / decimal | `MiseCast` (with `MiseCanon`, `MiseExact`, `MiseNumCell`): trim, strict grammar by `number_format`, then `Int64.Type` only if `to` is `integer` and every value in the refreshed file is whole, else `type number`. No culture argument (docs/04 5.2; see "Numbers" for the parity notes). |
+| cast date / text / boolean | SQL rules exist (this document, per-op table). **The M emitter has none yet**: bi-expert adds `MiseDate` with the single format `%Y-%m-%d` (date), `Text.From` (text; `DECIMAL` scale and the `true`/`false` spelling to verify) and `Logical.FromText` on `MiseTrim` (boolean), each with a parity golden, before either emitter ships them (cleaning-recipe rule 1). Until then the M emitter throws on them. |
+| dedupe (all columns) | `Table.Distinct(Table.Buffer(prev))` |
+| dedupe (key) | `Table.Distinct(Table.Buffer(prev), {"Order ID"})`; keeps the first row, like `QUALIFY row_number() OVER (PARTITION BY key ORDER BY _mise_row) = 1` (that `Table.Distinct` keeps the first row is **[memory]**; QA checks it with `dedupe_key_first`). |
+| standardize_case | `each let t = MiseCellText(_) in if t is text then Text.Upper(MiseTrim(t), "en-US") else _`, with the `ß` rule from "Upper case and ß" once the owner and QA settle it. Same table as "Case mapping": only `upper` exists. |
+| fill (median) | `Vals = List.RemoveNulls(prev[c])`, `Med = if List.IsEmpty(Vals) then null else List.Percentile(Vals, 0.5, [PercentileMode = PercentileMode.ExcelInc])`, then `Table.TransformColumns(prev, {{c, each if _ = null then Med else _, type number}})`. **Not `List.Median`** and not `Table.ReplaceValue` (docs/04 5.2): the percentile is the function `quantile_cont(c::DOUBLE, 0.5)` matches, and the explicit `if` does not depend on how `ReplaceValue` matches `null`. An all-null column stays null and is `type number`. |
+| fill (value) | `Table.TransformColumns(prev, {{c, each if _ = null then <literal> else _}})` with the literal written as M text or number to match SQL's literal rule. **New M text needed** (SQL rule: per-op table); until bi-expert adds it and a parity golden, the M emitter throws on `value`. |
+| fill (down) | `Table.FillDown(prev, {"Col"})`. **New M text needed**, same condition. |
+| remove_null_rows | `Table.SelectRows(prev, each [c1] <> null and [c2] <> null)`, which is the SQL `WHERE c1 IS NOT NULL AND c2 IS NOT NULL` (any listed column NULL removes the row). **New M text needed**, same condition. |
+| flag_outliers (iqr) | `Vals = List.RemoveNulls(prev[c])`, `Q = if List.IsEmpty(Vals) then {null, null} else List.Percentile(Vals, {0.25, 0.75}, [PercentileMode = PercentileMode.ExcelInc])`, `Lo = Q{0} - k * (Q{1} - Q{0})`, `Hi = Q{1} + k * (Q{1} - Q{0})`, `Table.AddColumn(prev, "is_outlier_c", each if [c] = null or Lo = null then null else [c] < Lo or [c] > Hi, type logical)`: strict on both sides. |
+| cap_outliers (iqr, recompute) | the same `Lo` and `Hi`, then `Table.TransformColumns(prev, {{c, each if _ = null then null else List.Min({List.Max({_, Lo}), Hi}), type number}})`. The `null` branch matters: SQL's `LEAST`/`GREATEST` would turn a NULL into the fence, so the SQL has the same explicit `CASE`. |
 | rename | `Table.RenameColumns(prev, {{"old", "new"}})` |
 | remove columns | `Table.RemoveColumns(prev, {"Col"})` |
 
@@ -734,6 +755,59 @@ Notes:
   `knowledge/bi-expert/examples/02-iqr-fences-match-power-query.md`.
 - The generator is **template-based TypeScript**, not an LLM. Every op has one emitter
   function and a golden-file test.
+
+## Implementation notes (Phase B, `src/engine`, `src/gen/sql`)
+
+Where each part of this document lives, and the places where the code made a choice the text left open. The goldens in
+`tests/golden/sales_messy/` (86.1 and 98.3) run the real engine, so they are the check that this text and the code agree.
+
+- **Layout.** `src/gen/sql/` is the emitter (macros, one body per op, `recipe.sql`, the `step_0` load statement). `src/engine/`:
+  `handler.ts` (method table, one request at a time), `duckdb.ts` (the `EngineDb` interface and the browser DuckDB-WASM
+  opener), `ingest/` (encoding, delimiter and header sniffing; the typed-cell Excel writer in `ingest/xlsx.ts`, the only
+  SheetJS import), `profile/` (the named check queries and the profile), `health/score.ts` (pure arithmetic),
+  `config/health-score.json`, `recipe/` (runner, schema check, Auto-Clean, step tables), `methods/` (one file per ADR 0002
+  method; `aggregate`, `insightFacts` and `buildKit` belong to other experts).
+- **Tests run the same engine as the browser.** `@duckdb/duckdb-wasm` ships Node bindings (`duckdb-node-blocking`), the same
+  wasm build and core (v1.4.3), so goldens need no extra package. `@duckdb/node-api` 2.0.1 reports DuckDB core **v2.0.1**, which is not
+  the browser's core, so it is not used for goldens (build contract §7 asks both to match).
+- **`step_0` is all text.** Every column is read with `all_varchar = true`, `null_padding = true` and `parallel = false` (the
+  parallel scanner refuses `null_padding` with quoted newlines; DuckDB-WASM is single-threaded anyway). Names are given to DuckDB
+  from the header row read in JavaScript, so blank and repeated headers become `Column<n>` and `Name.1` (also for CSV) and are
+  remembered as structure problems. The sniffer is JavaScript for delimiter, encoding and header row (a title row above the
+  header defeats DuckDB's own sniffer), DuckDB for quote, escape and newline.
+- **Profiling runs on a text view.** The step table is rendered to text in a temporary view (`mise_prof`), so "before" and
+  "after" use identical SQL (the rule above). A column Mise has already cast (`BIGINT`, `DECIMAL`, `DOUBLE`) is canonical text
+  (`12.000`), so its number format is `none` by construction and is not re-detected; otherwise `12.000` would read as ambiguous
+  between `en` and `eu` and the after-clean score would be provisional.
+- **`date_order` counts distinct values**, not cells (`05/11/2026` twice is one value), which is what the fixture table above shows (3).
+- **`Profile.columns[].hints` (contract addition, architect review pending).** Auto-Clean needs, per column, what a
+  `Profile` did not carry: cells with padding, cells that are a missing token, case variants, the date patterns found (both
+  orders where both parse) and whether the numbers are whole with their measured `DECIMAL(p,s)`. They are optional and local only.
+  With them `buildAutoCleanRecipe(profile, answers, options)` is a **pure function** (no DuckDB, no clock) that the app can call
+  on the main thread. It never guesses: an `ambiguous` or `conflict` date column, or an `ambiguous` number column, returns the
+  list of questions instead of a recipe. A numeric column whose format was ambiguous is written as `integer` and the engine
+  measures it on the file once the user has answered (the effective step then carries `precision` and `scale`).
+- **`indifferent` dates** (`05/05/2026`: both orders give the same date) still need a value on a numeric format, so Auto-Clean records
+  `dmy` with source `evidence` and the counts; the answer cannot change any cell.
+- **Effective steps.** `applyRecipe` returns, per step, the step as compiled for this file (`effective`) and `notes` such as
+  `integer_to_decimal`, `precision_widened`, `leading_zeros_kept_text`. `withEffectiveSteps(recipe, result)` gives the recipe to
+  save: measured precision recorded, `expected_columns` types read from the result.
+- **Replay stops (never guesses).** `checkSchema` reports `missing`, `extra`, `rename_suggestions` (same letters after removing
+  case, accents and punctuation, or a small edit distance), and two question lists. `needs_date_order`: a date column that is
+  `ambiguous` or `conflict` with no recorded order and not kept as text; a recorded `none` where the file now has numeric dates;
+  a recorded order contradicted by proof for the other order (unless the recording had already seen both). `needs_number_format`:
+  a `cast` column where some value does not fit the stored grammar **and** the file has a settled reading (`unparseable` columns
+  are noise: the values become NULL and are counted). `applyRecipe` refuses with `SCHEMA_MISMATCH` (missing columns, number format)
+  or `NEEDS_DATE_ORDER` before it changes anything. A stored `column_map` renames the loaded columns back to the names the recipe
+  expects.
+- **Memory.** Step 0, the current step and the one before it stay; older tables are dropped and rebuilt from the effective steps by
+  `goToStep`, `profile` and `previewRows`. `previewRows` returns `_mise_row` as its first column (cells are text or null) so the app can
+  match rows between steps for the highlighted before/after view.
+- **Excel.** A file must start like a ZIP or an OLE2 workbook (SheetJS would otherwise read any bytes as text). Completely empty
+  rows at the end of the used range and completely empty columns at its right edge are dropped; blank rows inside the data are kept.
+- **Errors.** Raw DuckDB messages can quote cell values, so they never leave the worker: parse failures are `PARSE_FAILED` with a
+  generic text, memory errors `OUT_OF_MEMORY`, an unexpected exception also `PARSE_FAILED` (the closed list has no internal-error
+  code; the original is only visible through `EngineDeps.onError` in tests).
 
 ## Decisions
 
@@ -761,6 +835,8 @@ Notes:
   check what Power Query's `Text.Upper` does.
 - ~~**Integer columns and a non-whole replay file (D14a against docs/04 5.2).**~~ Closed 2026-12-11: docs/04 5.2
   `MiseCast` gives M the same per-file branch (BI2), so `recipe.pq` and `recipe.sql` both keep `2.5`.
+- **`fill` value / down, `remove_null_rows`, `cast` to `text` / `date` / `boolean` now have SQL rules** (per-op table), so the M
+  emitter and a parity golden are the open part (bi-expert). `cast` to `boolean` reads only `true` / `false`; widening it to `yes` / `no` needs an M check first.
 - **Blank rows in Excel.** The writer keeps them (so the row count matches `Excel.Workbook`). A way to remove all-empty rows
   (`remove_null_rows` with `columns: ["*"]` and `mode: "all"`, an emitter pair) is not in the op list yet.
 

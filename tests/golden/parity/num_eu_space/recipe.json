@@ -1,0 +1,52 @@
+{
+  "mise_recipe": 1,
+  "name": "Numbers eu and space",
+  "created": "2026-12-11T09:00:00Z",
+  "source": {
+    "kind": "csv",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "header_row": 1,
+    "sheet": null,
+    "expected_columns": [
+      {
+        "name": "EU",
+        "type": "decimal"
+      },
+      {
+        "name": "Space",
+        "type": "decimal"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "op": "cast",
+      "column": "EU",
+      "to": "decimal",
+      "precision": 5,
+      "scale": 2,
+      "number_format": {
+        "label": "eu",
+        "decimal": ",",
+        "group": ".",
+        "source": "user"
+      }
+    },
+    {
+      "id": "s2",
+      "op": "cast",
+      "column": "Space",
+      "to": "decimal",
+      "precision": 5,
+      "scale": 1,
+      "number_format": {
+        "label": "space",
+        "decimal": ",",
+        "group": "space",
+        "source": "evidence"
+      }
+    }
+  ]
+}

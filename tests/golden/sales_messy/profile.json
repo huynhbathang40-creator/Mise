@@ -1,0 +1,379 @@
+{
+  "mise_profile": 1,
+  "step": 0,
+  "rows": 16,
+  "columns": [
+    {
+      "index": 0,
+      "name": "Order ID",
+      "engine_type": "VARCHAR",
+      "dominant_type": "number",
+      "semantic_type": "id",
+      "id_like": true,
+      "count": 16,
+      "missing": 0,
+      "distinct_approx": 15,
+      "min": "1001",
+      "max": "1014",
+      "mean": 1007.125,
+      "std": 4.1291645644124975,
+      "q25": 1003.75,
+      "q50": 1007,
+      "q75": 1010.25,
+      "date_order": null,
+      "number_format": {
+        "verdict": "none_needed",
+        "label": "none",
+        "candidates": []
+      },
+      "hints": {
+        "padded": 0,
+        "pseudo_null": 0,
+        "case_variants": false,
+        "date_formats": [],
+        "numeric": {
+          "whole": true,
+          "precision": 4,
+          "scale": 0
+        }
+      }
+    },
+    {
+      "index": 1,
+      "name": "Order Date",
+      "engine_type": "VARCHAR",
+      "dominant_type": "date",
+      "semantic_type": "date",
+      "id_like": false,
+      "count": 16,
+      "missing": 0,
+      "distinct_approx": 14,
+      "min": null,
+      "max": null,
+      "mean": null,
+      "std": null,
+      "q25": null,
+      "q50": null,
+      "q75": null,
+      "date_order": {
+        "verdict": "ambiguous",
+        "n_numeric_dates": 3,
+        "day_first_proof": 0,
+        "month_first_proof": 0,
+        "ambiguous": 3,
+        "same_either_way": 0,
+        "impossible": 0
+      },
+      "number_format": null,
+      "hints": {
+        "padded": 0,
+        "pseudo_null": 0,
+        "case_variants": false,
+        "date_formats": [
+          "%Y-%m-%d",
+          "%d/%m/%Y",
+          "%m/%d/%Y",
+          "%b %d %Y"
+        ],
+        "numeric": null
+      }
+    },
+    {
+      "index": 2,
+      "name": "Customer",
+      "engine_type": "VARCHAR",
+      "dominant_type": "text",
+      "semantic_type": "category",
+      "id_like": false,
+      "count": 16,
+      "missing": 1,
+      "distinct_approx": 5,
+      "min": "An",
+      "max": "Minh",
+      "mean": null,
+      "std": null,
+      "q25": null,
+      "q50": null,
+      "q75": null,
+      "date_order": null,
+      "number_format": null,
+      "hints": {
+        "padded": 1,
+        "pseudo_null": 0,
+        "case_variants": false,
+        "date_formats": [],
+        "numeric": null
+      }
+    },
+    {
+      "index": 3,
+      "name": "Region",
+      "engine_type": "VARCHAR",
+      "dominant_type": "text",
+      "semantic_type": "category",
+      "id_like": false,
+      "count": 16,
+      "missing": 0,
+      "distinct_approx": 3,
+      "min": "North",
+      "max": "north",
+      "mean": null,
+      "std": null,
+      "q25": null,
+      "q50": null,
+      "q75": null,
+      "date_order": null,
+      "number_format": null,
+      "hints": {
+        "padded": 0,
+        "pseudo_null": 0,
+        "case_variants": true,
+        "date_formats": [],
+        "numeric": null
+      }
+    },
+    {
+      "index": 4,
+      "name": "Product",
+      "engine_type": "VARCHAR",
+      "dominant_type": "text",
+      "semantic_type": "category",
+      "id_like": false,
+      "count": 16,
+      "missing": 0,
+      "distinct_approx": 3,
+      "min": "Cake",
+      "max": "Tea",
+      "mean": null,
+      "std": null,
+      "q25": null,
+      "q50": null,
+      "q75": null,
+      "date_order": null,
+      "number_format": null,
+      "hints": {
+        "padded": 0,
+        "pseudo_null": 0,
+        "case_variants": false,
+        "date_formats": [],
+        "numeric": null
+      }
+    },
+    {
+      "index": 5,
+      "name": "Quantity",
+      "engine_type": "VARCHAR",
+      "dominant_type": "number",
+      "semantic_type": "category",
+      "id_like": false,
+      "count": 16,
+      "missing": 0,
+      "distinct_approx": 5,
+      "min": "1",
+      "max": "5",
+      "mean": 2.25,
+      "std": 1.2382783747337807,
+      "q25": 1,
+      "q50": 2,
+      "q75": 3,
+      "date_order": null,
+      "number_format": {
+        "verdict": "none_needed",
+        "label": "none",
+        "candidates": []
+      },
+      "hints": {
+        "padded": 0,
+        "pseudo_null": 0,
+        "case_variants": false,
+        "date_formats": [],
+        "numeric": {
+          "whole": true,
+          "precision": 1,
+          "scale": 0
+        }
+      }
+    },
+    {
+      "index": 6,
+      "name": "Amount",
+      "engine_type": "VARCHAR",
+      "dominant_type": "number",
+      "semantic_type": "measure",
+      "id_like": false,
+      "count": 16,
+      "missing": 2,
+      "distinct_approx": 7,
+      "min": "12.00",
+      "max": "9999.00",
+      "mean": 738.6964285714286,
+      "std": 2665.324619748992,
+      "q25": 17.25,
+      "q50": 25.5,
+      "q75": 34.5,
+      "date_order": null,
+      "number_format": {
+        "verdict": "equal",
+        "label": "en",
+        "candidates": []
+      },
+      "hints": {
+        "padded": 0,
+        "pseudo_null": 1,
+        "case_variants": false,
+        "date_formats": [],
+        "numeric": {
+          "whole": false,
+          "precision": 6,
+          "scale": 2
+        }
+      }
+    }
+  ],
+  "issues": [
+    {
+      "id": "missing_values",
+      "column": "Customer",
+      "affected_count": 1,
+      "example_values": [],
+      "sql": "WITH t AS (\n  SELECT \"Customer\" AS r,\n         CASE WHEN \"Customer\" IS NULL OR mise_trim(\"Customer\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Customer\") END AS s\n  FROM mise_prof\n)\nSELECT count(*) AS n,\n       count(*) FILTER (WHERE s IS NULL) AS missing,\n       count(*) FILTER (WHERE r IS NOT NULL AND s IS NULL) AS pseudo_null,\n       count(*) FILTER (WHERE s IS NOT NULL AND r <> s) AS padded,\n       count(s) AS nonmissing,\n       approx_count_distinct(s) AS distinct_approx,\n       count(DISTINCT s) AS d_exact,\n       count(DISTINCT lower(s)) AS d_lower,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(,\\d{3})+|\\d+)(\\.\\d+)?')) AS n_en,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d+)?')) AS n_eu,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}([ \\x{a0}\\x{202f}]\\d{3})+|\\d+)(,\\d+)?')) AS n_space,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(''\\d{3})+|\\d+)(\\.\\d+)?')) AS n_apostrophe,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?\\d+')) AS n_plain,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?0\\d+')) AS lead0,\n       count(*) FILTER (WHERE lower(s) IN ('true', 'false')) AS n_bool,\n       count(*) FILTER (WHERE regexp_matches(s, '(^|[^0-9])[0-9]{4}([^0-9]|$)')) AS n_year\nFROM t;\n\nWITH t AS (\n  SELECT \"Customer\" AS r,\n         CASE WHEN \"Customer\" IS NULL OR mise_trim(\"Customer\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Customer\") END AS s\n  FROM mise_prof\n)\nSELECT left(min(s), 256) AS mn, left(max(s), 256) AS mx FROM t",
+      "fix_step": null
+    },
+    {
+      "id": "missing_values",
+      "column": "Amount",
+      "affected_count": 2,
+      "example_values": [
+        "N/A"
+      ],
+      "sql": "WITH t AS (\n  SELECT \"Amount\" AS r,\n         CASE WHEN \"Amount\" IS NULL OR mise_trim(\"Amount\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Amount\") END AS s\n  FROM mise_prof\n)\nSELECT count(*) AS n,\n       count(*) FILTER (WHERE s IS NULL) AS missing,\n       count(*) FILTER (WHERE r IS NOT NULL AND s IS NULL) AS pseudo_null,\n       count(*) FILTER (WHERE s IS NOT NULL AND r <> s) AS padded,\n       count(s) AS nonmissing,\n       approx_count_distinct(s) AS distinct_approx,\n       count(DISTINCT s) AS d_exact,\n       count(DISTINCT lower(s)) AS d_lower,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(,\\d{3})+|\\d+)(\\.\\d+)?')) AS n_en,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d+)?')) AS n_eu,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}([ \\x{a0}\\x{202f}]\\d{3})+|\\d+)(,\\d+)?')) AS n_space,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(''\\d{3})+|\\d+)(\\.\\d+)?')) AS n_apostrophe,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?\\d+')) AS n_plain,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?0\\d+')) AS lead0,\n       count(*) FILTER (WHERE lower(s) IN ('true', 'false')) AS n_bool,\n       count(*) FILTER (WHERE regexp_matches(s, '(^|[^0-9])[0-9]{4}([^0-9]|$)')) AS n_year\nFROM t;\n\nWITH t AS (\n  SELECT \"Amount\" AS r,\n         CASE WHEN \"Amount\" IS NULL OR mise_trim(\"Amount\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Amount\") END AS s\n  FROM mise_prof\n)\nSELECT count(*) FILTER (WHERE TRY_CAST(replace(s, ',', '') AS DOUBLE) IS DISTINCT FROM TRY_CAST(replace(s, '''', '') AS DOUBLE)) AS different\nFROM t WHERE s IS NOT NULL;\n\nWITH c AS (SELECT mise_num_en(\"Amount\") AS canon FROM mise_prof WHERE \"Amount\" IS NOT NULL),\nv AS (SELECT canon, TRY_CAST(canon AS DOUBLE) AS v FROM c WHERE canon IS NOT NULL)\nSELECT arg_min(canon, v) AS mn, arg_max(canon, v) AS mx,\n       avg(v) AS mean, stddev_samp(v) AS std,\n       quantile_cont(v, 0.25) AS q25, quantile_cont(v, 0.5) AS q50, quantile_cont(v, 0.75) AS q75,\n       bool_and(regexp_full_match(canon, '[+-]?\\d+(\\.0+)?')) AS whole,\n       max(length(regexp_replace(split_part(canon, '.', 1), '^[+-]', ''))) AS int_digits,\n       max(length(split_part(canon, '.', 2))) AS frac_digits\nFROM v",
+      "fix_step": "nullify_tokens"
+    },
+    {
+      "id": "duplicate_rows",
+      "column": null,
+      "affected_count": 2,
+      "example_values": [],
+      "sql": "SELECT count(*) AS n, (SELECT count(*) FROM (SELECT DISTINCT * FROM mise_prof)) AS n_distinct FROM mise_prof",
+      "fix_step": "dedupe"
+    },
+    {
+      "id": "wrong_or_mixed_types",
+      "column": "Order Date",
+      "affected_count": 5,
+      "example_values": [
+        "05/11/2026",
+        "06/11/2026",
+        "10/11/2026"
+      ],
+      "sql": "WITH t AS (\n  SELECT \"Order Date\" AS r,\n         CASE WHEN \"Order Date\" IS NULL OR mise_trim(\"Order Date\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Order Date\") END AS s\n  FROM mise_prof\n)\nSELECT count(*) AS n,\n       count(*) FILTER (WHERE s IS NULL) AS missing,\n       count(*) FILTER (WHERE r IS NOT NULL AND s IS NULL) AS pseudo_null,\n       count(*) FILTER (WHERE s IS NOT NULL AND r <> s) AS padded,\n       count(s) AS nonmissing,\n       approx_count_distinct(s) AS distinct_approx,\n       count(DISTINCT s) AS d_exact,\n       count(DISTINCT lower(s)) AS d_lower,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(,\\d{3})+|\\d+)(\\.\\d+)?')) AS n_en,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d+)?')) AS n_eu,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}([ \\x{a0}\\x{202f}]\\d{3})+|\\d+)(,\\d+)?')) AS n_space,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(''\\d{3})+|\\d+)(\\.\\d+)?')) AS n_apostrophe,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?\\d+')) AS n_plain,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?0\\d+')) AS lead0,\n       count(*) FILTER (WHERE lower(s) IN ('true', 'false')) AS n_bool,\n       count(*) FILTER (WHERE regexp_matches(s, '(^|[^0-9])[0-9]{4}([^0-9]|$)')) AS n_year\nFROM t;\n\nWITH t AS (\n  SELECT \"Order Date\" AS r,\n         CASE WHEN \"Order Date\" IS NULL OR mise_trim(\"Order Date\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Order Date\") END AS s\n  FROM mise_prof\n)\nSELECT count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%Y-%m-%d')) IS NOT NULL) AS p0,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%Y/%m/%d')) IS NOT NULL) AS p1,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%Y.%m.%d')) IS NOT NULL) AS p2,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d/%m/%Y')) IS NOT NULL) AS p3,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%m/%d/%Y')) IS NOT NULL) AS p4,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d-%m-%Y')) IS NOT NULL) AS p5,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%m-%d-%Y')) IS NOT NULL) AS p6,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d.%m.%Y')) IS NOT NULL) AS p7,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%m.%d.%Y')) IS NOT NULL) AS p8,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%b %d %Y')) IS NOT NULL) AS p9,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%B %d %Y')) IS NOT NULL) AS p10,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d %b %Y')) IS NOT NULL) AS p11,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d %B %Y')) IS NOT NULL) AS p12,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%Y-%m-%d')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%Y/%m/%d')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%Y.%m.%d')) IS NOT NULL) AS c_ymd,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d/%m/%Y')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%m/%d/%Y')) IS NOT NULL) AS c_slash,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d-%m-%Y')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%m-%d-%Y')) IS NOT NULL) AS c_dash,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%d.%m.%Y')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%m.%d.%Y')) IS NOT NULL) AS c_dot,\n       count(*) FILTER (WHERE mise_year_ok(try_strptime(s, '%b %d %Y')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%B %d %Y')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%d %b %Y')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%d %B %Y')) IS NOT NULL) AS c_name\nFROM t;\n\nWITH t AS (\n  SELECT \"Order Date\" AS r,\n         CASE WHEN \"Order Date\" IS NULL OR mise_trim(\"Order Date\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Order Date\") END AS s\n  FROM mise_prof\n),\np AS (\n  SELECT s, regexp_full_match(s, '^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})$') AS shaped,\n         TRY_CAST(regexp_extract(s, '^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})$', 1) AS INT) AS a,\n         TRY_CAST(regexp_extract(s, '^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})$', 2) AS INT) AS b\n  FROM t WHERE s IS NOT NULL\n)\nSELECT count(DISTINCT s) FILTER (WHERE shaped) AS n_numeric_dates,\n       count(DISTINCT s) FILTER (WHERE shaped AND a BETWEEN 13 AND 31 AND b BETWEEN 1 AND 12) AS day_first_proof,\n       count(DISTINCT s) FILTER (WHERE shaped AND b BETWEEN 13 AND 31 AND a BETWEEN 1 AND 12) AS month_first_proof,\n       count(DISTINCT s) FILTER (WHERE shaped AND a BETWEEN 1 AND 12 AND b BETWEEN 1 AND 12 AND a <> b) AS ambiguous,\n       count(DISTINCT s) FILTER (WHERE shaped AND a = b AND a BETWEEN 1 AND 12) AS same_either_way,\n       count(DISTINCT s) FILTER (WHERE shaped AND NOT ((a BETWEEN 1 AND 31 AND b BETWEEN 1 AND 12) OR (b BETWEEN 1 AND 31 AND a BETWEEN 1 AND 12))) AS impossible\nFROM p;\n\nWITH t AS (\n  SELECT \"Order Date\" AS r,\n         CASE WHEN \"Order Date\" IS NULL OR mise_trim(\"Order Date\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Order Date\") END AS s\n  FROM mise_prof\n)\nSELECT DISTINCT left(s, 256) AS v FROM t WHERE s IS NOT NULL AND NOT (mise_year_ok(try_strptime(s, '%Y-%m-%d')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%Y/%m/%d')) IS NOT NULL OR mise_year_ok(try_strptime(s, '%Y.%m.%d')) IS NOT NULL) ORDER BY v LIMIT 3",
+      "fix_step": "parse_date"
+    },
+    {
+      "id": "outliers",
+      "column": "Amount",
+      "affected_count": 1,
+      "example_values": [
+        "9999.00"
+      ],
+      "sql": "WITH v AS (SELECT TRY_CAST(mise_num_en(\"Amount\") AS DOUBLE) AS v FROM mise_prof),\nf AS (SELECT quantile_cont(v, 0.25) AS q1, quantile_cont(v, 0.75) AS q3 FROM v)\nSELECT count(v) AS n_numeric,\n       count(*) FILTER (WHERE v < f.q1 - 1.5*(f.q3-f.q1) OR v > f.q3 + 1.5*(f.q3-f.q1)) AS n_outliers\nFROM v, f;\n\nWITH v AS (SELECT mise_num_en(\"Amount\") AS canon, TRY_CAST(mise_num_en(\"Amount\") AS DOUBLE) AS v FROM mise_prof),\nf AS (SELECT quantile_cont(v, 0.25) AS q1, quantile_cont(v, 0.75) AS q3 FROM v)\nSELECT DISTINCT canon FROM v, f WHERE v < f.q1 - 1.5*(f.q3-f.q1) OR v > f.q3 + 1.5*(f.q3-f.q1) ORDER BY canon LIMIT 3",
+      "fix_step": "flag_outliers"
+    },
+    {
+      "id": "inconsistent_categories",
+      "column": "Customer",
+      "affected_count": 1,
+      "example_values": [
+        " An "
+      ],
+      "sql": "WITH t AS (\n  SELECT \"Customer\" AS r,\n         CASE WHEN \"Customer\" IS NULL OR mise_trim(\"Customer\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Customer\") END AS s\n  FROM mise_prof\n)\nSELECT count(*) AS n,\n       count(*) FILTER (WHERE s IS NULL) AS missing,\n       count(*) FILTER (WHERE r IS NOT NULL AND s IS NULL) AS pseudo_null,\n       count(*) FILTER (WHERE s IS NOT NULL AND r <> s) AS padded,\n       count(s) AS nonmissing,\n       approx_count_distinct(s) AS distinct_approx,\n       count(DISTINCT s) AS d_exact,\n       count(DISTINCT lower(s)) AS d_lower,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(,\\d{3})+|\\d+)(\\.\\d+)?')) AS n_en,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d+)?')) AS n_eu,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}([ \\x{a0}\\x{202f}]\\d{3})+|\\d+)(,\\d+)?')) AS n_space,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(''\\d{3})+|\\d+)(\\.\\d+)?')) AS n_apostrophe,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?\\d+')) AS n_plain,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?0\\d+')) AS lead0,\n       count(*) FILTER (WHERE lower(s) IN ('true', 'false')) AS n_bool,\n       count(*) FILTER (WHERE regexp_matches(s, '(^|[^0-9])[0-9]{4}([^0-9]|$)')) AS n_year\nFROM t;\n\nWITH t AS (\n  SELECT \"Customer\" AS r,\n         CASE WHEN \"Customer\" IS NULL OR mise_trim(\"Customer\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Customer\") END AS s\n  FROM mise_prof\n)\nSELECT left(min(s), 256) AS mn, left(max(s), 256) AS mx FROM t;\n\nWITH t AS (\n  SELECT \"Customer\" AS r,\n         CASE WHEN \"Customer\" IS NULL OR mise_trim(\"Customer\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Customer\") END AS s\n  FROM mise_prof\n),\nx AS (SELECT DISTINCT r, s FROM t WHERE s IS NOT NULL)\nSELECT left(r, 256) AS v FROM x\nWHERE r <> s OR lower(s) IN (SELECT lower(s) FROM x GROUP BY 1 HAVING count(DISTINCT s) > 1)\nORDER BY v LIMIT 3",
+      "fix_step": "trim"
+    },
+    {
+      "id": "inconsistent_categories",
+      "column": "Region",
+      "affected_count": 1,
+      "example_values": [
+        "North",
+        "north"
+      ],
+      "sql": "WITH t AS (\n  SELECT \"Region\" AS r,\n         CASE WHEN \"Region\" IS NULL OR mise_trim(\"Region\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Region\") END AS s\n  FROM mise_prof\n)\nSELECT count(*) AS n,\n       count(*) FILTER (WHERE s IS NULL) AS missing,\n       count(*) FILTER (WHERE r IS NOT NULL AND s IS NULL) AS pseudo_null,\n       count(*) FILTER (WHERE s IS NOT NULL AND r <> s) AS padded,\n       count(s) AS nonmissing,\n       approx_count_distinct(s) AS distinct_approx,\n       count(DISTINCT s) AS d_exact,\n       count(DISTINCT lower(s)) AS d_lower,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(,\\d{3})+|\\d+)(\\.\\d+)?')) AS n_en,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d+)?')) AS n_eu,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}([ \\x{a0}\\x{202f}]\\d{3})+|\\d+)(,\\d+)?')) AS n_space,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?(\\d{1,3}(''\\d{3})+|\\d+)(\\.\\d+)?')) AS n_apostrophe,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?\\d+')) AS n_plain,\n       count(*) FILTER (WHERE regexp_full_match(s, '[+-]?0\\d+')) AS lead0,\n       count(*) FILTER (WHERE lower(s) IN ('true', 'false')) AS n_bool,\n       count(*) FILTER (WHERE regexp_matches(s, '(^|[^0-9])[0-9]{4}([^0-9]|$)')) AS n_year\nFROM t;\n\nWITH t AS (\n  SELECT \"Region\" AS r,\n         CASE WHEN \"Region\" IS NULL OR mise_trim(\"Region\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Region\") END AS s\n  FROM mise_prof\n)\nSELECT left(min(s), 256) AS mn, left(max(s), 256) AS mx FROM t;\n\nWITH t AS (\n  SELECT \"Region\" AS r,\n         CASE WHEN \"Region\" IS NULL OR mise_trim(\"Region\") IN ('', 'NA', 'N/A', 'null', '-', '#N/A') THEN NULL ELSE mise_trim(\"Region\") END AS s\n  FROM mise_prof\n),\nx AS (SELECT DISTINCT r, s FROM t WHERE s IS NOT NULL)\nSELECT left(r, 256) AS v FROM x\nWHERE r <> s OR lower(s) IN (SELECT lower(s) FROM x GROUP BY 1 HAVING count(DISTINCT s) > 1)\nORDER BY v LIMIT 3",
+      "fix_step": "standardize_case"
+    }
+  ],
+  "health": {
+    "config_version": 1,
+    "rows": 16,
+    "columns": 7,
+    "issues": [
+      {
+        "id": "missing_values",
+        "affected": 3,
+        "denominator": 112,
+        "severity": 0.026785714285714284,
+        "weight": 30,
+        "importance": 1,
+        "penalty": 0.8035714285714285,
+        "sql": "missing_cells"
+      },
+      {
+        "id": "duplicate_rows",
+        "affected": 2,
+        "denominator": 16,
+        "severity": 0.125,
+        "weight": 20,
+        "importance": 1,
+        "penalty": 2.5,
+        "sql": "duplicate_rows"
+      },
+      {
+        "id": "wrong_or_mixed_types",
+        "affected": 1,
+        "denominator": 7,
+        "severity": 0.14285714285714285,
+        "weight": 25,
+        "importance": 1,
+        "penalty": 3.571428571428571,
+        "sql": "wrong_types"
+      },
+      {
+        "id": "outliers",
+        "affected": 1,
+        "denominator": 30,
+        "severity": 0.03333333333333333,
+        "weight": 10,
+        "importance": 1,
+        "penalty": 0.3333333333333333,
+        "sql": "outliers"
+      },
+      {
+        "id": "inconsistent_categories",
+        "affected": 2,
+        "denominator": 3,
+        "severity": 0.6666666666666666,
+        "weight": 10,
+        "importance": 1,
+        "penalty": 6.666666666666666,
+        "sql": "categories"
+      },
+      {
+        "id": "structure",
+        "affected": 0,
+        "denominator": 7,
+        "severity": 0,
+        "weight": 5,
+        "importance": 1,
+        "penalty": 0,
+        "sql": "structure"
+      }
+    ],
+    "penalty_total": 13.875,
+    "score": 86.1,
+    "band": "needs_a_little_prep",
+    "provisional": true
+  },
+  "ambiguous_date_columns": [
+    "Order Date"
+  ],
+  "ambiguous_number_columns": []
+}

@@ -1,0 +1,89 @@
+{
+  "mise_recipe": 1,
+  "name": "Báo cáo \"Q4\" #(lf) 2026",
+  "created": "2026-12-11T09:00:00Z",
+  "source": {
+    "kind": "xlsx",
+    "delimiter": null,
+    "encoding": "utf-8",
+    "header_row": 3,
+    "sheet": "Doanh thu \"2026\"",
+    "expected_columns": [
+      {
+        "name": "Khách hàng",
+        "type": "text"
+      },
+      {
+        "name": "Số tiền (₫)",
+        "type": "decimal"
+      },
+      {
+        "name": "Mã [x]",
+        "type": "text"
+      },
+      {
+        "name": "Ghi chú",
+        "type": "text"
+      }
+    ],
+    "column_map": [
+      {
+        "expected": "Khách hàng",
+        "actual": "Khach hang"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "op": "cast",
+      "column": "Số tiền (₫)",
+      "to": "decimal",
+      "precision": 18,
+      "scale": 2,
+      "number_format": {
+        "label": "apostrophe",
+        "decimal": ".",
+        "group": "apostrophe",
+        "source": "user"
+      }
+    },
+    {
+      "id": "s2",
+      "op": "flag_outliers",
+      "column": "Số tiền (₫)",
+      "method": "iqr",
+      "k": 3,
+      "recompute": false,
+      "pinned": {
+        "lo": -1.5,
+        "hi": 1e+21
+      }
+    },
+    {
+      "id": "s3",
+      "op": "rename",
+      "renames": [
+        {
+          "from": "Mã [x]",
+          "to": "Mã \"y\" 😀"
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "op": "remove_columns",
+      "columns": [
+        "Ghi chú"
+      ]
+    },
+    {
+      "id": "s5",
+      "op": "standardize_case",
+      "columns": [
+        "Khách hàng"
+      ],
+      "case": "upper"
+    }
+  ]
+}

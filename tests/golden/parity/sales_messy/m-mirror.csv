@@ -1,0 +1,16 @@
+Order ID,Order Date,Customer,Region,Product,Quantity,Amount,is_outlier_Amount
+Int64.Type,date,type text,type text,type text,Int64.Type,type number,type logical
+1001,2026-11-01,Lan,NORTH,Coffee,2,25.5,false
+1002,2026-11-05,Minh,NORTH,Tea,1,12,false
+1003,2026-11-03,An,SOUTH,Coffee,3,,
+1004,2026-11-04,Binh,SOUTH,Tea,2,24,false
+1005,2026-11-05,Hoa,NORTH,Cake,1,,
+1006,2026-11-06,Lan,NORTH,Coffee,2,25.5,false
+1007,2026-11-07,Minh,SOUTH,Tea,4,48,true
+1008,2026-11-08,An,NORTH,Cake,2,30,false
+1009,2026-11-09,Binh,SOUTH,Coffee,1,12.75,false
+1010,2026-11-10,Hoa,NORTH,Tea,3,36,false
+1011,2026-11-11,Lan,SOUTH,Cake,2,30,false
+1012,2026-11-12,Minh,NORTH,Coffee,5,9999,true
+1013,2026-11-14,,SOUTH,Tea,2,24,false
+1014,2026-11-15,Hoa,NORTH,Cake,1,15,false

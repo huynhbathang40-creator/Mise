@@ -1,0 +1,9 @@
+﻿column,type,semantic_type,description,null_percent,example,star_table
+Order ID,integer,id,"An identifier: count its distinct values, never add it up.",0.0,1001,fact_sales_messy
+Order Date,date,date,A date.,0.0,2026-11-01,fact_sales_messy
+Customer,text,category,A category to group and filter by.,7.1,Lan,dim_customer
+Region,text,category,A category to group and filter by.,0.0,NORTH,dim_region
+Product,text,category,A category to group and filter by.,0.0,Coffee,dim_product
+Quantity,integer,measure,A number to add up or average (a measure).,0.0,2,fact_sales_messy
+Amount,decimal,measure,A number to add up or average (a measure).,14.3,25.50,fact_sales_messy
+is_outlier_Amount,boolean,boolean,True or false.,14.3,false,fact_sales_messy

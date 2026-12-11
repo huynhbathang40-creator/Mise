@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "importance": "equal",
+  "weights": {
+    "missing_values": 30,
+    "duplicate_rows": 20,
+    "wrong_or_mixed_types": 25,
+    "outliers": 10,
+    "inconsistent_categories": 10,
+    "structure": 5
+  },
+  "bands": [
+    { "id": "ready_to_cook", "min": 90 },
+    { "id": "needs_a_little_prep", "min": 70 },
+    { "id": "needs_prep", "min": 0 }
+  ],
+  "tokens": { "missing": ["", "NA", "N/A", "null", "-", "#N/A"] },
+  "thresholds": {
+    "types_unparseable_share": 0.05,
+    "dominant_type_min_share": 0.5,
+    "outlier_iqr_k": 1.5,
+    "id_like_tokens": ["id", "ids", "code", "sku", "key", "mã"]
+  },
+  "rounding": { "score_decimals": 1 }
+}

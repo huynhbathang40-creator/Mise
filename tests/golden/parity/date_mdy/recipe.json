@@ -1,0 +1,42 @@
+{
+  "mise_recipe": 1,
+  "name": "Date mdy",
+  "created": "2026-12-11T09:00:00Z",
+  "source": {
+    "kind": "csv",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "header_row": 1,
+    "sheet": null,
+    "expected_columns": [
+      {
+        "name": "Ngày bán",
+        "type": "date"
+      },
+      {
+        "name": "Note",
+        "type": "text"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "op": "parse_date",
+      "column": "Ngày bán",
+      "formats": [
+        "%m/%d/%Y",
+        "%b %d %Y"
+      ],
+      "day_month_order": {
+        "value": "mdy",
+        "source": "evidence",
+        "evidence": {
+          "day_first": 0,
+          "month_first": 1,
+          "ambiguous": 2
+        }
+      }
+    }
+  ]
+}

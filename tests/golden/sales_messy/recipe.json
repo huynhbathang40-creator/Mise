@@ -1,0 +1,144 @@
+{
+  "mise_recipe": 1,
+  "name": "Sales demo",
+  "created": "2026-12-11T00:00:00Z",
+  "source": {
+    "kind": "csv",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "header_row": 1,
+    "sheet": null,
+    "expected_columns": [
+      {
+        "name": "Order ID",
+        "type": "integer"
+      },
+      {
+        "name": "Order Date",
+        "type": "date"
+      },
+      {
+        "name": "Customer",
+        "type": "text"
+      },
+      {
+        "name": "Region",
+        "type": "text"
+      },
+      {
+        "name": "Product",
+        "type": "text"
+      },
+      {
+        "name": "Quantity",
+        "type": "integer"
+      },
+      {
+        "name": "Amount",
+        "type": "decimal"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "op": "trim",
+      "columns": [
+        "Customer"
+      ]
+    },
+    {
+      "id": "s2",
+      "op": "nullify_tokens",
+      "columns": [
+        "Amount"
+      ],
+      "tokens": [
+        "",
+        "NA",
+        "N/A",
+        "null",
+        "-",
+        "#N/A"
+      ]
+    },
+    {
+      "id": "s3",
+      "op": "standardize_case",
+      "columns": [
+        "Region"
+      ],
+      "case": "upper"
+    },
+    {
+      "id": "s4",
+      "op": "cast",
+      "column": "Order ID",
+      "to": "integer",
+      "number_format": {
+        "label": "none",
+        "decimal": ".",
+        "group": null,
+        "source": "none_needed"
+      }
+    },
+    {
+      "id": "s5",
+      "op": "parse_date",
+      "column": "Order Date",
+      "formats": [
+        "%Y-%m-%d",
+        "%d/%m/%Y",
+        "%b %d %Y"
+      ],
+      "day_month_order": {
+        "value": "dmy",
+        "source": "user",
+        "evidence": {
+          "day_first": 0,
+          "month_first": 0,
+          "ambiguous": 3
+        }
+      }
+    },
+    {
+      "id": "s6",
+      "op": "cast",
+      "column": "Quantity",
+      "to": "integer",
+      "number_format": {
+        "label": "none",
+        "decimal": ".",
+        "group": null,
+        "source": "none_needed"
+      }
+    },
+    {
+      "id": "s7",
+      "op": "cast",
+      "column": "Amount",
+      "to": "decimal",
+      "precision": 6,
+      "scale": 2,
+      "number_format": {
+        "label": "en",
+        "decimal": ".",
+        "group": ",",
+        "source": "evidence"
+      }
+    },
+    {
+      "id": "s8",
+      "op": "dedupe",
+      "columns": null
+    },
+    {
+      "id": "s9",
+      "op": "flag_outliers",
+      "column": "Amount",
+      "method": "iqr",
+      "k": 1.5,
+      "recompute": true
+    }
+  ]
+}

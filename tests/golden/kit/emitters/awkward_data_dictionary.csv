@@ -1,0 +1,7 @@
+column,type,semantic_type,description,null_percent,example,star_table
+Mã đơn's,text,id,"An identifier: count its distinct values, never add it up.",10.0,'=cmd,fact_bao-cao
+Khu vực,text,category,A category to group and filter by.,0.0,Bắc,dim_khu_vuc
+Quốc gia,text,geo,"A place to group, filter or map by.",0.0,VN,dim_khu_vuc
+Doanh thu [VND],decimal,measure,A number to add up or average (a measure).,0.0,1.5,fact_bao-cao
+Total Doanh thu (VND),text,high_card_text,Free text with many different values.,0.0,"x, ""y""",fact_bao-cao
+Date,text,category,A category to group and filter by.,0.0,a,dim_date_2

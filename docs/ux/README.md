@@ -6,6 +6,7 @@ Owner: `ux-designer-applehig` (Wren). Task UX1 in [build-plan.md](../build-plan.
 |---|---|---|
 | [01-date-order-confirmation.md](01-date-order-confirmation.md) | Confirming day/month order for ambiguous dates before Auto-Clean, recipe record, replay | D13, D14, D8 |
 | [02-optional-accounts.md](02-optional-accounts.md) | Sign up, log in, log out, forgot password, Continue with Google, `/agents` for non-owners | D17, D1, D11, D15 |
+| [03-screens.md](03-screens.md) | End-to-end flow, every route's screen, states, components, QA criteria | D4, D6, D8, D13, D17 |
 
 ## Conventions used in these specs
 

@@ -1,0 +1,57 @@
+{
+  "mise_recipe": 1,
+  "name": "Key dedupe, fill, cap",
+  "created": "2026-12-11T09:00:00Z",
+  "source": {
+    "kind": "csv",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "header_row": 1,
+    "sheet": null,
+    "expected_columns": [
+      {
+        "name": "ID",
+        "type": "text"
+      },
+      {
+        "name": "Amount",
+        "type": "decimal"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "op": "dedupe",
+      "columns": [
+        "ID"
+      ]
+    },
+    {
+      "id": "s2",
+      "op": "cast",
+      "column": "Amount",
+      "to": "integer",
+      "number_format": {
+        "label": "none",
+        "decimal": ".",
+        "group": null,
+        "source": "none_needed"
+      }
+    },
+    {
+      "id": "s3",
+      "op": "fill",
+      "column": "Amount",
+      "method": "median"
+    },
+    {
+      "id": "s4",
+      "op": "cap_outliers",
+      "column": "Amount",
+      "method": "iqr",
+      "k": 1.5,
+      "recompute": true
+    }
+  ]
+}

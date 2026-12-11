@@ -1,0 +1,52 @@
+{
+  "mise_recipe": 1,
+  "name": "Trim and tokens",
+  "created": "2026-12-11T09:00:00Z",
+  "source": {
+    "kind": "csv",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "header_row": 1,
+    "sheet": null,
+    "expected_columns": [
+      {
+        "name": "Name",
+        "type": "text"
+      },
+      {
+        "name": "Code",
+        "type": "text"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "op": "trim",
+      "columns": [
+        "Name"
+      ]
+    },
+    {
+      "id": "s2",
+      "op": "nullify_tokens",
+      "columns": [
+        "Code"
+      ],
+      "tokens": [
+        "N/A",
+        "NA",
+        "-"
+      ]
+    },
+    {
+      "id": "s3",
+      "op": "standardize_case",
+      "columns": [
+        "Name",
+        "Code"
+      ],
+      "case": "upper"
+    }
+  ]
+}
