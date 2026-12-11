@@ -228,24 +228,36 @@ describe('buildInsightPayload', () => {
     expect(r.bytes).toBeLessThanOrEqual(INSIGHT_PAYLOAD_MAX_BYTES);
   });
 
+  // The marker is fenced with ZZLEAK_/_ZZEND so it can never be a substring of fixture text (column names such as
+  // CANARY_HDR_x1 are sent on purpose). A bare `CANARY_${raw}` gave false positives, e.g. raw "H" -> "CANARY_H".
+  const noMarkerLeaks = (raw: string, rows: number, alias: boolean): boolean => {
+    const marker = `ZZLEAK_${raw.replace(/\s/g, '_')}_ZZEND`;
+    const f: InsightFact = {
+      ...share('i1', 'Customer Email', marker, rows),
+      sql: `SELECT '${marker}'`,
+    };
+    const r = buildInsightPayload([f, change('i2')], schema, { alias });
+    if (!r.ok) return false;
+    return !r.body.includes(marker);
+  };
+  const markerArbs = [
+    fc.string({ minLength: 1, maxLength: 30 }),
+    fc.integer({ min: 0, max: 20 }),
+    fc.boolean(),
+  ] as const;
+
   it('property: no marker from rows, SQL or small groups ever appears in the body', () => {
-    fc.assert(
-      fc.property(
-        fc.string({ minLength: 1, maxLength: 30 }),
-        fc.integer({ min: 0, max: 20 }),
-        fc.boolean(),
-        (raw, rows, alias) => {
-          const marker = `CANARY_${raw.replace(/\s/g, '_')}`;
-          const f: InsightFact = {
-            ...share('i1', 'Customer Email', marker, rows),
-            sql: `SELECT '${marker}'`,
-          };
-          const r = buildInsightPayload([f, change('i2')], schema, { alias });
-          if (!r.ok) return false;
-          return !r.body.includes(marker);
-        },
-      ),
-    );
+    fc.assert(fc.property(...markerArbs, noMarkerLeaks));
+  });
+
+  it('regression: seed -729129592 path "37:6" (marker used to collide with CANARY_HDR_x1)', () => {
+    fc.assert(fc.property(...markerArbs, noMarkerLeaks), {
+      seed: -729129592,
+      path: '37:6',
+      endOnFailure: true,
+    });
+    expect(noMarkerLeaks('H', 9, false)).toBe(true);
+    expect(noMarkerLeaks('H', 9, true)).toBe(true);
   });
 
   it('aliasName runs A..Z then AA..', () => {
