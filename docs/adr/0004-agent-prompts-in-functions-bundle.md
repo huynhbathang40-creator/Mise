@@ -17,6 +17,14 @@ therefore not about secrecy. It keeps internal configuration off the app origin,
 bundle small, and gives the console Functions one integrity-checked copy that matches the commit they
 were built from.
 
+Clarification after the Phase B build review (2026-12-11, keeps the decision): `scripts/build-agents.ts`
+also writes each agent's `knowledgeText` (every file of `knowledge/<agent>/`, wrapped in
+`<knowledge_file>` tags) into the same generated file, so the chat Function can append it to the cached
+system prompt (docs/08 AC1.2). It follows every rule below: Functions bundle only, never `dist/`, never in a
+browser response (the list and chat responses are allow lists, and a chat test asserts the field is absent).
+The build fails when one agent's knowledge text is over 96 KB (about 24k tokens), because it rides on every
+console call and is charged against the 300k daily budget (D15, cached reads at 10 % per D20).
+
 ## Decision
 We will have `scripts/build-agents.ts` run in the Netlify build, before the Functions are bundled. It
 reads `.claude/agents/*.md`, parses the frontmatter, resolves each `model` alias to an API model id

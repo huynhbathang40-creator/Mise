@@ -62,17 +62,22 @@ context + `useSyncExternalStore`), no i18n library (`src/locales/index.ts` is a 
 | `src/app/routes/dashboard.tsx`, `src/app/features/dashboard/` | dataviz-designer | |
 | `src/app/api/{insights,worldbank}.ts` | frontend-engineer (worldbank: worldbank-api-integrator) | Same-origin `/api/*` only; never attach the Supabase token |
 | `src/app/api/auth.ts`, `src/app/routes/account/` | supabase-auth-engineer | The only supabase-js import |
+| `src/app/account-main.tsx`, `src/app/account-router.tsx` | frontend-engineer | `account.html` entry (path B); supabase-auth-engineer reviews route changes |
 | `src/app/api/agents.ts`, `src/agents/` (`gate.tsx`, `console/**`) | agent-console-engineer | Never imported by public code |
 | `src/sw/` (`sw.ts`, `pwa-options.ts`), `public/manifest` icons | pwa-mobile-expert | Pins ADR 0005's service-worker deny path as `src/sw/**` |
 | `src/locales/{en,vi}/<area>.json` | the area's owner drafts EN/VI keys; insight-writer edits wording in a later wave | `src/locales/index.ts`: frontend-engineer |
 | `netlify/functions/insights.mts` | insight-writer | Haiku, template fallback, D20 refusal rule |
 | `netlify/functions/worldbank.mts` | worldbank-api-integrator | Whitelist, 24 h Blobs cache |
-| `netlify/functions/agents-{list,chat,jobs,proposals,approve}.mts`, `job-background.mts`, `_lib/{auth,paths,screen,github}.ts` | agent-console-engineer | `_lib/auth.ts` per ADR 0008 |
-| `netlify/functions/_lib/{env,anthropic,budget,ratelimit,http}.ts`, `netlify.toml`, `scripts/{build-agents.ts,assert-clean-env.mjs,scan-secrets.mjs,check-headers.sh}` | netlify-engineer | `_generated/` is git-ignored (ADR 0004) |
+| `netlify/functions/agents-{list,chat,jobs,proposals,approve}.mts`, `job-background.mts`, `_lib/{auth,paths,screen,github,agents,agents-data,console,console-store,deps,proposals,tools,generated.d}.ts`, `_lib/routes/` | agent-console-engineer | `_lib/auth.ts` per ADR 0008 |
+| `netlify/functions/_lib/{insights-prompt,insights-rules}.ts` | insight-writer | `insights-rules.ts` is a temporary copy (§8) |
+| `netlify/functions/_lib/worldbank.ts` | worldbank-api-integrator | |
+| `netlify/functions/_lib/{env,anthropic,budget,ratelimit,http,blobs}.ts`, `netlify.toml`, `scripts/{build-agents.ts,assert-clean-env.mjs,scan-secrets.mjs,check-headers.sh,check-supabase-origin.mjs}` | netlify-engineer | `_generated/` is git-ignored (ADR 0004); agent-console-engineer may extend `build-agents.ts` only through an orchestrator task (§8) |
+| `scripts/gen-icons.mjs`, `public/offline.html` | pwa-mobile-expert | |
 | `scripts/check-boundaries.mjs` | software-architect | Grown from `knowledge/software-architect/examples/01` |
 | `supabase/**` | supabase-auth-engineer | The owner runs the SQL; no agent applies it |
 | `tests/unit/<area>/`, `tests/functions/<fn>/` | the owner of that area or Function | |
-| `tests/golden/sales_messy/` / `tests/golden/parity/` | data-profiling-engineer / bi-expert | Updated only with a human-read diff |
+| `tests/golden/sales_messy/` / `tests/golden/parity/`, `tests/golden/kit/` | data-profiling-engineer / bi-expert | Updated only with a human-read diff |
+| `tests/helpers/` | qa-engineer | Shared test helpers (real DuckDB-WASM in Node, golden compare); owners add helpers through QA |
 | `tests/fixtures/`, `tests/e2e/`, `tests/functions/_kit/`, `tests/sql/`, `playwright.config.ts` | qa-engineer | |
 | `tests/build/` | netlify-engineer | |
 | `docs/adr/`, this file | software-architect | |
@@ -128,4 +133,25 @@ Functions import only `src/contracts/**` from `src/` (ADR 0001); each sets its o
   the official 0.20.x tarball vendored as `vendor/xlsx-0.20.x.tgz` (`"xlsx": "file:vendor/..."`, checksum recorded,
   `vendor/**` added to the Approve deny list), or another owner decision.
 - `@duckdb/node-api` and `@duckdb/duckdb-wasm` must report the same DuckDB core version, or CI goldens may disagree with
-  the browser.
+  the browser. **Resolved in wave 4:** the two report different cores, so goldens run the real DuckDB-WASM 1.32.0 build in Node
+  (`tests/helpers/node-db.ts`); `@duckdb/node-api` is not used for goldens.
+
+## 8. Accepted deviations (architect review of waves 3-7, 2026-12-11)
+Recorded so later waves treat them as the contract. Each has an owner follow-up in the review findings.
+1. **`ColumnProfile.hints`** (`profile.ts`, data-profiling-engineer): accepted. Counts, flags and strptime patterns only,
+   optional, local only; it must never be copied into an `InsightPayload` (the strict payload schema enforces it).
+2. **`BLANK_LABEL` / `OTHER_LABEL`** (`dashboard.ts`, dataviz-designer): accepted as display constants, **not** as
+   in-band row values. Follow-up: aggregate rows mark NULL and "everything else" out of band, so a real category
+   named `Other` or `(blank)` stays filterable and is not merged with NULL.
+3. **Console request/response schemas** (`proposal.ts`, agent-console-engineer): accepted. Requests are strict and carry
+   no file, row or URL field; responses are allow lists. Follow-up: bound the unbounded response strings and arrays.
+4. **`netlify/functions/_lib/insights-rules.ts`**: accepted as a temporary copy guarded by
+   `tests/unit/insights/parity.test.ts`. Follow-up: move the pure rules into `src/contracts/insight-rules.ts` (ADR 0001
+   clarification; Security signs off as for `insight.ts`) and import them from both sides.
+5. **`scripts/build-agents.ts` `knowledgeText`**: accepted (ADR 0004 clarification, 96 KB cap per agent).
+6. **`account.html` entry** (path B): accepted; rows added in §3. Public routes import only supabase-js-free helpers from
+   `src/app/api/auth.ts`.
+7. **Precache only the DuckDB `eh` bundle** (`src/sw/routes.ts`): accepted. Every supported browser (iOS Safari and
+   Chrome on Android, current versions) has WebAssembly exception handling, so `selectBundle` picks `eh`; `mvp` is
+   still deployed and fetched online if ever selected, but is not available offline. Precaching both would be ~73 MB.
+

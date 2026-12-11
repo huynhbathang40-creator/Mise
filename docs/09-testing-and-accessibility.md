@@ -365,3 +365,39 @@ output.
 - Lighthouse 12 (PWA category removed): https://developer.chrome.com/blog/lighthouse-12-0
 - Internal: docs/02 (Health Score, parity), docs/07 (headers, T1-T12), docs/08 (§5.3, §5.4, AC1.10), docs/11 §7,
   ADR 0003, 0004, 0006, 0007; `knowledge/qa-engineer/docs/playwright-emulation-and-accessibility.md`
+
+## E2E results, 2026-12-11 (qa-engineer, first full run)
+
+Suite: `playwright.config.ts`, `tests/e2e/*.spec.ts` (layout-and-links, flow, agents, axe, service-worker), fixtures in
+`tests/fixtures/`. `npm run e2e` builds, serves `vite preview` on :4173 (normal build) and :4174 (build with a FAKE
+Supabase URL/key, only to drive `/agents` with a mocked session) and runs 3 projects: iPhone 14, Pixel 7 (both Chromium
+with the device profile; **no WebKit is installed, so Safari-only bugs are not covered**) and desktop. `/api/*` and
+Supabase are mocked; nothing leaves localhost (asserted). Result: **119 passed, 24 failed, 1 skipped** (the 44 px phone check
+is skipped on desktop by design). Vitest `tests/functions/agents-approve` + `agents-auth`: 32/32 pass (blobs -> tree ->
+commit -> PATCH ref `force:false`, stale, lost-response reconcile, concurrent Approve).
+
+The 24 failures are 8 distinct failing tests x 3 projects; each is a product finding (F1 to F7), not a flaky test:
+
+| ID | Sev | Finding | Owner |
+|---|---|---|---|
+| F1 | high | Dashboard on a phone is wider than the screen: layout viewport becomes 708 px on a 412 px Pixel 7 (`.dash-kpi` cards overflow), so sheets and the page are zoomed out and pointer clicks on sheet buttons ("Copy Power Query M", AI switch) are intercepted by the scrim. axe adds `scrollable-region-focusable` on `.dash-kpis`. | frontend-engineer, dataviz-designer |
+| F2 | medium | The Auto-Clean Before/After preview shows the internal `_mise_row` column. | frontend-engineer |
+| F3 | medium | Agent Console: after Approve, `approve()` calls `show()` which runs `setResult(null)`, so "Committed xxxxxxx." and the stale message never stay on screen. | agent-console-engineer |
+| F4 | high (a11y) | EN/VI buttons: aria-label "English"/"Tiếng Việt" vs visible "EN"/"VI" fails WCAG 2.5.3 (axe `label-content-name-mismatch`, serious) on every route. | frontend-engineer / ux |
+| F5 | medium (a11y) | VI date-order sheet: `.tag` text and the autofocus button fail colour contrast (serious). | ui-designer-appleliquid-glass |
+| F6 | high | Offline, opening a file fails ("We couldn't read this file"): `openBrowserDb` dynamically imports four `?url` modules, but `isPrecacheable` drops `duckdb-mvp-*.js` and `duckdb-browser-mvp.worker-*.js` (62 and 75 byte shims) with its `/duckdb-(browser-)?mvp/` regex, so `import()` fails offline. | pwa-mobile-expert (or data-profiling-engineer: import only the selected bundle) |
+| F7 | info | Reported first-load "WebAssembly compilation aborted" with the SW active did **not reproduce** (see below). | pwa-mobile-expert |
+| F9 | low | Header has no How it works / Resources links (footer only). Not required by docs/ux/03 sections 7 and 8. | owner decision |
+
+Other facts: canary test passed (no `Notes`, order id or customer value in the `/api/insights` body, no Authorization or
+cookie header); interview 02 golden CSV scores 86.1 -> 98.3 in the UI; messy demo is 85.5 -> 97.9 (provisional until the
+date order is answered); kit zip contains README, recipe.pq, measures.dax, calculated_fields.md, star_schema.md,
+mise.recipe.json and the cleaned CSV, with no secrets; non-super_admin (403) sees the gate and no console markup.
+
+First-load wasm failure: tried (1) upload while the SW installs (page fetches the wasm itself), (2) upload after the SW
+controls the page (wasm served from the precache, `fromServiceWorker` true), (3) a throttling proxy at 8 and 2 MB/s with an
+upload 8 s after load (SW activates mid-stream), (4) gzip wasm with and without Content-Length, (5) CPU throttle 6x. All
+worked; the wasm is 34 MB, served `application/wasm`. Not tried (not available here): WebKit/iOS, real Netlify edge, a low
+storage quota, an SW update while an old SW streams the wasm. Remaining hypotheses: the cached 34 MB Response being evicted or
+truncated under storage pressure on a phone, or a new SW calling `skipWaiting` + `clientsClaim` while the page streams the
+wasm. Next step is a Pixel/iPhone run against a deploy.

@@ -1471,3 +1471,37 @@ Details live in the sections cited; decisions.md wins on any conflict.
     or the path B headers green, plus the docs/09 additions this gate asked for (hostile XLSX files, the insights
     budget and refusal tests, the World Bank whitelist/SSRF tests, `frame-ancestors 'none'` on `/agents` in B10,
     deny-list rows for `src/agents/**` and `account.html`). Anything not run is listed as NOT RUN.
+
+# Phase B code review (security gate, 2026-12-11)
+
+Reviewer: security-privacy-expert. Scope: commits 33212c6, 925a042, c9119a4 (Functions, `_lib/*`, netlify.toml,
+`src/app/api/**`, `src/insights/payload/**`, `src/contracts/{insight,proposal}.ts`, `scripts/build-agents.ts`,
+`scripts/scan-secrets.mjs`, `src/sw/**`, IndexedDB). **Verdict: pass-with-fixes. Release is blocked until H1–H3 are
+fixed and re-checked; M1–M3 before release too.**
+
+Verified OK: `requireOwner` runs the §5.3 order (Origin, bearer, JWKS ES256, `iss` from env, `aud`, owner pin, own
+`profiles` row, `getUser` on state changes, 12 h fresh login on Approve), no role cache, no secret key anywhere; Approve
+re-validates paths/caps/screening, one PATCH `force: false`, mode `100644`, no model name in titles; run token for
+`job-background`; two keys with explicit `apiKey` and `authToken: null`; CAS budgets with D20 settle and refusal stop;
+World Bank fixed host, `redirect: 'error'`; SW caches only `/api/worldbank`. `npm run build` + `check:secrets` pass;
+no prompt or `knowledgeText` snippet (12 per agent, 17 agents) and no secret in `dist/`; supabase-js loads only by
+dynamic import. 324 Function/build/auth tests pass. Live T/N/CN/B10 header checks: NOT RUN (no deploy).
+
+| # | Sev | Where | Finding and fix | Owner |
+|---|---|---|---|---|
+| H1 | high | netlify/functions/insights.mts:122-127 | No `Origin` check (checklist 2). Any site can make visitors' browsers POST, each IP with its own 20/min quota, and drain the 100k budget. Add `originMatches(req, readEnv('URL'))` → 403 before reading the body. | insight-writer |
+| H2 | high | src/insights/payload/build.ts:102-103 | Labels are masked only by column name/type; `valueLooksPersonal` is never applied. Emails/phones/IDs in a column named e.g. "Assigned" or "Rep" (≥ 5 rows) leave unmasked. Mask when `valueLooksPersonal(v.value)`; add a canary case. | insight-writer |
+| H3 | high | src/engine/ingest/xlsx.ts:77, src/app/engine-client.ts:137 | SheetJS 0.18.5 parses in the shared engine worker: no dedicated per-file worker, no terminate, no 20 s timeout (checklist 12 a–c), so the accepted-risk conditions are unmet. | data-profiling-engineer |
+| M1 | medium | scripts/check-boundaries.mjs (src/app rule), netlify/functions/_lib/screen.ts:57-59 | `src/app/**` may import `src/app/api/agents.ts`, and screening blocks only `sb-` keys while the session key is `mise.auth` (auth.ts:33). One approved `src/app` change could call Approve with the owner's token from `/`. Allow `app/api/agents` only from `src/agents`; screen `mise.auth` and those imports. | software-architect, agent-console-engineer |
+| M2 | medium | netlify.toml:251,271 | Bare `/agents` and `/account` have no rule; if `/agents/*` does not match them, the console HTML ships with no CSP or `frame-ancestors`. Prove it with check-headers.sh on deploy, or add exact rules. | netlify-engineer |
+| M3 | medium | package.json (`@anthropic-ai/sdk`, `@supabase/supabase-js`, `jose`) | `^` ranges; checklist 13 needs exact pins. | netlify-engineer |
+| L1 | low | netlify/functions/insights.mts:67 | `thinking: {type:'disabled'}` returns 400 on claude-sonnet-5-5, so the D4 fallback never works. Omit it for Sonnet. | insight-writer |
+| L2 | low | netlify.toml | `/offline.html`, `/samples/*`, `/icons/*`, 404s get no CSP/nosniff (static, no script). | netlify-engineer |
+| L3 | low | netlify/functions/_lib/ratelimit.ts:41 | Unsalted SHA-256 of the IP as a Blobs key is reversible for IPv4. Use a salted HMAC. | netlify-engineer |
+| L4 | low | src/sw/routes.ts:15 | `NAV_DENYLIST` lacks `/rest/` (checklist 8). | pwa-mobile-expert |
+| L5 | low | scripts/scan-secrets.mjs:19-28 | Add `<knowledge_file path=` to the dist markers. | netlify-engineer |
+| L6 | low | src/app/api/demo.ts:7 | The `url` parameter is unpinned; fix it to `DEMO_FILE.url`. | frontend-engineer |
+| L7 | low | /agents CSP | `require-trusted-types-for 'script'` (recommended) is missing. | netlify-engineer |
+| L8 | low | knowledge/security-privacy-expert/examples/02-path-guard.mjs | DENY lacks `account.html`, `vendor/**` (now in paths.ts). | meta-agent |
+
+Owner step before release: fill `<PROJECT-REF>` in netlify.toml (`scripts/check-supabase-origin.mjs --write`).
