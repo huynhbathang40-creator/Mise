@@ -3,19 +3,24 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { buildHeaderRules } from '../../scripts/gen-headers.mjs';
 import { ROOT, cspOf, directives, hasPython, matches, parseToml } from './toml.ts';
-import type { NetlifyToml } from './toml.ts';
+import type { HeaderRule, NetlifyToml } from './toml.ts';
 
 const text = readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
 const suite = hasPython ? describe : describe.skip; // needs python3 -I tomllib to read the file
 
-const PUBLIC_ROUTES = ['/', '/index.html', '/clean', '/dashboard', '/kit', '/learn', '/how-it-works', '/resources', '/404.html', '/sw.js', '/registerSW.js', '/manifest.webmanifest', '/assets/index-abc123.js'];
-const ACCOUNT_ROUTES = ['/agents', '/agents/jobs/1', '/agents.html', '/account', '/account/log-in', '/account/callback', '/account/confirm', '/account/reset', '/account.html'];
+const ORIGIN = 'https://abcdefghijklmnopqrst.supabase.co';
+// The headers are not in netlify.toml any more: scripts/gen-headers.mjs writes dist/_headers from VITE_SUPABASE_URL.
+const HEADERS: HeaderRule[] = buildHeaderRules(ORIGIN);
+const STATIC_ROUTES = ['/samples/sales-messy-demo.csv', '/icons/192.png', '/api-not-found.json', '/zzz-unknown', '/auth/v1/token'];
+const PUBLIC_ROUTES = ['/', '/index.html', '/clean', '/dashboard', '/kit', '/learn', '/how-it-works', '/resources', '/offline.html', '/404.html', '/sw.js', '/registerSW.js', '/manifest.webmanifest', '/assets/index-abc123.js'];
+const ACCOUNT_ROUTES = ['/agents', '/agents/', '/agents/jobs/1', '/agents.html', '/account', '/account/', '/account/log-in', '/account/callback', '/account/confirm', '/account/reset', '/account.html'];
 const SECRET_HINT = /(KEY|TOKEN|SECRET|PASSWORD)/i;
 const IGNORED_HEADERS = new Set(['accept-ranges', 'age', 'allow', 'alt-svc', 'connection', 'content-encoding', 'content-length', 'content-range', 'date', 'location', 'server', 'set-cookie', 'trailer', 'transfer-encoding', 'upgrade']);
 
-function cspRulesFor(cfg: NetlifyToml, route: string) {
-  return (cfg.headers ?? []).filter((h) => cspOf(h) !== undefined && matches(h.for, route));
+function cspRulesFor(_cfg: NetlifyToml, route: string) {
+  return HEADERS.filter((h) => cspOf(h) !== undefined && matches(h.for, route));
 }
 
 suite('netlify.toml (path B)', () => {
@@ -66,7 +71,7 @@ suite('netlify.toml (path B)', () => {
     }
     for (const route of ACCOUNT_ROUTES) {
       const rule = cspRulesFor(cfg, route)[0];
-      expect(directives(cspOf(rule!)!)['connect-src'], route).toMatch(/^'self' https:\/\/(<PROJECT-REF>|[a-z0-9]{20})\.supabase\.co$/);
+      expect(directives(cspOf(rule!)!)['connect-src'], route).toBe(`'self' ${ORIGIN}`);
     }
   });
 
@@ -83,36 +88,57 @@ suite('netlify.toml (path B)', () => {
       'form-action': "'self'",
       'frame-ancestors': "'none'",
     };
-    const csps = (cfg.headers ?? []).filter((h) => cspOf(h) !== undefined);
+    const csps = HEADERS.filter((h) => cspOf(h) !== undefined);
     expect(csps.length).toBeGreaterThan(10);
     for (const rule of csps) {
       const d = directives(cspOf(rule)!);
       for (const [k, v] of Object.entries(want)) expect(d[k], `${rule.for} ${k}`).toBe(v);
       expect(d['upgrade-insecure-requests'], rule.for).toBe('');
-      expect(cspOf(rule), rule.for).not.toMatch(/[*]|unsafe-eval'(?<!wasm-unsafe-eval')|data:.*script/);
-      expect(Object.keys(rule.values).map((k) => k.toLowerCase()), rule.for).toEqual(expect.arrayContaining(['strict-transport-security', 'x-content-type-options', 'referrer-policy', 'permissions-policy']));
+      expect(cspOf(rule), rule.for).not.toMatch(/[*]|unsafe-eval'(?<!wasm-unsafe-eval')|script-src[^;]*data:/);
     }
   });
 
-  it('every CSP rule has the same Supabase origin, and only the account list names one', () => {
-    const origins = new Set(text.match(/https:\/\/(<PROJECT-REF>|[a-z0-9]{20})\.supabase\.co/g));
-    expect(origins.size).toBe(1);
-    for (const h of cfg.headers ?? []) {
+  it('the baseline /* rule sets HSTS, nosniff, X-Frame-Options, Referrer-Policy and Permissions-Policy, and no other rule repeats them', () => {
+    const baseline = HEADERS.find((h) => h.for === '/*')!;
+    const names = Object.keys(baseline.values).map((k) => k.toLowerCase()).sort();
+    expect(names).toEqual(['permissions-policy', 'referrer-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options']);
+    for (const h of HEADERS.filter((r) => r !== baseline)) for (const k of Object.keys(h.values)) expect(names.includes(k.toLowerCase()), `${h.for} ${k}`).toBe(false);
+    // every route, CSP or not (offline page, samples, icons, 404, unknown path), gets the baseline
+    for (const route of [...PUBLIC_ROUTES, ...ACCOUNT_ROUTES, ...STATIC_ROUTES]) expect(matches(baseline.for, route), route).toBe(true);
+  });
+
+  it('static files with no script (/samples, /icons, JSON 404, unknown paths) set no CSP and just take the baseline', () => {
+    for (const route of STATIC_ROUTES) expect(cspRulesFor(cfg, route), route).toHaveLength(0);
+  });
+
+  it('Trusted Types is required on the agents console only (review L7)', () => {
+    for (const rule of HEADERS.filter((h) => cspOf(h) !== undefined)) {
+      expect(/require-trusted-types-for/.test(cspOf(rule)!), rule.for).toBe(rule.for === '/agents*');
+    }
+  });
+
+  it('has no [[headers]] table in the toml: the generated _headers is the only header source', () => {
+    expect(cfg.headers).toBeUndefined();
+    expect(text).not.toMatch(/^\[\[headers\]\]/m);
+  });
+
+  it('the toml holds no Supabase origin and no placeholder; only the account and agents CSPs name one', () => {
+    expect(text).not.toMatch(/PROJECT-REF|\.supabase\.co/);
+    for (const h of HEADERS) {
       const csp = cspOf(h);
       if (csp === undefined) continue;
-      const names = /supabase\.co/.test(csp);
-      expect(names, h.for).toBe(['/agents/*', '/agents.html', '/account/*', '/account.html'].includes(h.for));
+      expect(/supabase\.co/.test(csp), h.for).toBe(['/agents*', '/account*'].includes(h.for));
     }
   });
 
   it('uses no header Netlify ignores, and caches assets, sw.js and the manifest correctly', () => {
-    for (const h of cfg.headers ?? []) for (const k of Object.keys(h.values)) expect(IGNORED_HEADERS.has(k.toLowerCase()), `${h.for} ${k}`).toBe(false);
-    const by = (p: string) => Object.fromEntries(Object.entries((cfg.headers ?? []).find((h) => h.for === p)?.values ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+    for (const h of HEADERS) for (const k of Object.keys(h.values)) expect(IGNORED_HEADERS.has(k.toLowerCase()), `${h.for} ${k}`).toBe(false);
+    const by = (p: string) => Object.fromEntries(Object.entries(HEADERS.find((h) => h.for === p)?.values ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     expect(by('/assets/*')['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(by('/sw.js')['cache-control']).toBe('no-cache');
     expect(by('/registerSW.js')['cache-control']).toBe('no-cache');
     expect(by('/manifest.webmanifest')['content-type']).toBe('application/manifest+json');
-    for (const p of ['/account/*', '/account.html', '/agents/*', '/agents.html']) expect(by(p)['cache-control'], p).toBe('no-store');
+    for (const p of ['/account*', '/agents*']) expect(by(p)['cache-control'], p).toBe('no-store');
   });
 
   describe('redirects', () => {
@@ -168,5 +194,17 @@ describe('HTML entries', () => {
   });
   it('the static 404 page has no script', () => {
     expect(readFileSync(path.join(ROOT, 'public/404.html'), 'utf8')).not.toMatch(/<script|\son[a-z]+=/i);
+  });
+});
+
+describe('the build command', () => {
+  it('generates dist/_headers (npm run build) and verifies it against VITE_SUPABASE_URL as the last step', () => {
+    const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(pkg.scripts.build).toMatch(/vite build && node scripts\/gen-headers\.mjs$/);
+    expect(text).toContain('node scripts/gen-headers.mjs --verify --require-supabase');
+  });
+  it('pins the three security-sensitive SDKs exactly (review M3)', () => {
+    const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    for (const name of ['@anthropic-ai/sdk', '@supabase/supabase-js', 'jose']) expect(pkg.dependencies[name], name).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

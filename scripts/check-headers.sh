@@ -21,7 +21,7 @@ if [ "$MODE" = B ] && [ -z "$SUPA" ]; then
   exit 2
 fi
 
-PUBLIC="/ /index.html /clean /dashboard /kit /learn /how-it-works /resources /manifest.webmanifest /sw.js /registerSW.js /404.html"
+PUBLIC="/ /index.html /clean /dashboard /kit /learn /how-it-works /resources /offline.html /manifest.webmanifest /sw.js /registerSW.js /404.html"
 ACCT_ROUTES="/account/callback?code=x /account/confirm?token_hash=x&type=email /account/reset?token_hash=x&type=recovery"
 AGENT_ROUTES="/agents /agents/x /agents/jobs/1 /agents.html"
 if [ "$MODE" = A ]; then
@@ -61,6 +61,20 @@ check() {
 
 for r in $PUBLIC $ASSET; do check "$r" "'self'"; done
 for r in $ACCOUNT; do check "$r" "'self' $SUPA"; done
+
+# Agents console: Trusted Types required (review L7), and only there
+for r in /agents /agents/x /agents.html; do
+  hdr "$r" | grep -i '^content-security-policy:' | grep -q "require-trusted-types-for 'script'" || fail "$r: no Trusted Types requirement"
+done
+hdr /clean | grep -i '^content-security-policy:' | grep -q 'trusted-types' && fail "/clean: Trusted Types must be agents-only"
+
+# Static files with no script carry the baseline (review L2): samples, icons, the JSON 404, an unknown path
+for r in /samples/sales-messy-demo.csv /icons/192.png /api-not-found.json /zzz-unknown; do
+  H=$(hdr "$r")
+  [ "$(count "$H" '^x-content-type-options: *nosniff')" -ge 1 ] || fail "$r: no nosniff"
+  [ "$(count "$H" '^strict-transport-security:')" -ge 1 ] || fail "$r: no HSTS"
+  [ "$(count "$H" '^content-security-policy:')" -le 1 ] || fail "$r: two CSP headers"
+done
 
 # Cache and content types
 hdr /sw.js | grep -qi '^cache-control:.*no-cache' || fail "sw.js is cacheable"

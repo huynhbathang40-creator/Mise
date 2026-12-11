@@ -4,25 +4,24 @@
 # No secrets in this file (the repo is public, D15). ANTHROPIC_INSIGHTS_KEY, ANTHROPIC_AGENT_KEY and GITHUB_TOKEN are set in
 # the Netlify UI, Production context, "Contains secret values". Never set ANTHROPIC_API_KEY or any Supabase secret key.
 #
-# PATH B (ADR 0003): the browser calls https://<ref>.supabase.co directly from account.html and agents.html only, so those
+# PATH B (ADR 0003): the browser calls the owner's Supabase project directly from account.html and agents.html only, so those
 # two entries get their own CSP with the Supabase origin in connect-src. Every other page and /assets/* keep connect-src 'self'.
-# <PROJECT-REF> below is the owner's Supabase project ref. netlify.toml cannot read environment variables, so the owner
-# fills it in once: `VITE_SUPABASE_URL=https://<ref>.supabase.co node scripts/check-supabase-origin.mjs --write`, then
-# commits. The build runs `scripts/check-supabase-origin.mjs` and fails if the toml and VITE_SUPABASE_URL name different projects.
+# The origin is generated from VITE_SUPABASE_URL into dist/_headers at build time (scripts/gen-headers.mjs); nothing to fill in.
 
 [build]
   publish = "dist"
   # `env -i` empties the environment, then passes only what the build needs (docs/07, interview 04 R1). On the Free plan every
   # variable is visible to the build, so this is the only thing that keeps GITHUB_TOKEN and the Anthropic keys away from
   # `npm test`. scripts/assert-clean-env.mjs fails the build if anything else is present. build:ci runs typecheck, lint,
-  # boundary check, tests, `tsx scripts/build-agents.ts && vite build` and the secret scan of dist/.
+  # boundary check, tests, `tsx scripts/build-agents.ts && vite build && node scripts/gen-headers.mjs` and the secret scan of dist/.
+  # The last step checks dist/_headers against VITE_SUPABASE_URL.
   # NODE_ENV is deliberately not passed (docs/07 listed it): production makes React's `act` unavailable and fails the
   # component tests, while `vite build` sets production mode by itself and Vitest sets `test`.
   command = '''
     env -i PATH="$PATH" HOME="$HOME" CI=true \
       VITE_SUPABASE_URL="$VITE_SUPABASE_URL" \
       VITE_SUPABASE_PUBLISHABLE_KEY="$VITE_SUPABASE_PUBLISHABLE_KEY" \
-      sh -c 'node scripts/assert-clean-env.mjs --require-supabase && node scripts/check-supabase-origin.mjs && npm run build:ci'
+      sh -c 'node scripts/assert-clean-env.mjs --require-supabase && npm run build:ci && node scripts/gen-headers.mjs --verify --require-supabase'
   '''
 
 [build.environment]
@@ -114,187 +113,8 @@
   to = "/index.html"
   status = 200
 
-# ---- Headers. Header rules apply to files Netlify serves, NOT to Function responses (each Function sets its own). ----
-# EXACTLY ONE rule per path sets Content-Security-Policy: two matching rules would comma-join two policies. The two lists
-# below do not overlap (tests/build/netlify-toml.test.ts and scripts/check-headers.sh enforce that).
-#   PUBLIC  = connect-src 'self'
-#   ACCOUNT = connect-src 'self' https://<PROJECT-REF>.supabase.co
-# No <meta> CSP anywhere. No COOP/COEP (single-threaded DuckDB; COOP same-origin can break OAuth popups).
-
-# ---- PUBLIC list ----
-
-[[headers]]
-  for = "/"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/index.html"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/clean"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/dashboard"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/kit"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/learn"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/how-it-works"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/resources"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-[[headers]]
-  for = "/assets/*"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Cache-Control = "public, max-age=31536000, immutable"
-
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/registerSW.js"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/manifest.webmanifest"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Content-Type = "application/manifest+json"
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/404.html"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-
-# ---- ACCOUNT list (path B): the only pages that talk to Supabase. Their HTML carries one-time tokens, so never cache it. ----
-
-[[headers]]
-  for = "/agents/*"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://<PROJECT-REF>.supabase.co; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Cache-Control = "no-store"
-
-[[headers]]
-  for = "/agents.html"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://<PROJECT-REF>.supabase.co; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Cache-Control = "no-store"
-
-[[headers]]
-  for = "/account/*"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://<PROJECT-REF>.supabase.co; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Cache-Control = "no-store"
-
-[[headers]]
-  for = "/account.html"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://<PROJECT-REF>.supabase.co; manifest-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
-    Cache-Control = "no-store"
-
-# ---- In neither list: these set no CSP. ----
-[[headers]]
-  for = "/api-not-found.json"
-  [headers.values]
-    X-Content-Type-Options = "nosniff"
-    Cache-Control = "no-store"
-
-[[headers]]
-  for = "/auth/v1/*"
-  [headers.values]
-    Cache-Control = "no-store"
+# ---- Headers ----
+# There are no [[headers]] tables here. The headers (one CSP per route, HSTS, nosniff, caching) are written into dist/_headers
+# by scripts/gen-headers.mjs at the end of `npm run build`, because the account and agents pages need the owner's Supabase
+# origin in connect-src and a toml file cannot read VITE_SUPABASE_URL. The owner commits nothing. Header rules apply to files
+# Netlify serves, NOT to Function responses (each Function sets its own).

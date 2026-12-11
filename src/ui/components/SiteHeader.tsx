@@ -44,7 +44,7 @@ export function SiteHeader(p: SiteHeaderProps) {
             type="button"
             className="btn btn-secondary"
             lang={l.code}
-            aria-label={l.full}
+            aria-label={`${l.short} – ${l.full}`}
             aria-pressed={p.locale === l.code}
             onClick={() => p.onLocaleChange(l.code)}
           >

@@ -364,5 +364,7 @@
   "dateOrder.sheet.close": "Close",
   "home.error.dismiss": "Dismiss",
   "score.example.in": "{value} in {column}",
-  "score.columns": "Columns: {columns}"
+  "score.columns": "Columns: {columns}",
+  "update.available": "A new version of Mise is ready.",
+  "update.reload": "Reload"
 }

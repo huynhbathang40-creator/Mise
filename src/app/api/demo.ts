@@ -4,9 +4,9 @@ import { DEMO_FILE } from './worldbank.ts';
 
 export type DemoResult = { ok: true; name: string; text: string } | { ok: false };
 
-export async function fetchDemoFile(url: string = DEMO_FILE.url): Promise<DemoResult> {
+export async function fetchDemoFile(): Promise<DemoResult> {
   try {
-    const res = await fetch(url, { credentials: 'omit' });
+    const res = await fetch(DEMO_FILE.url, { credentials: 'omit' });
     if (!res.ok) return { ok: false };
     return { ok: true, name: DEMO_FILE.name, text: await res.text() };
   } catch {

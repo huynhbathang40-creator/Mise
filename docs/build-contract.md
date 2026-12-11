@@ -71,7 +71,7 @@ context + `useSyncExternalStore`), no i18n library (`src/locales/index.ts` is a 
 | `netlify/functions/agents-{list,chat,jobs,proposals,approve}.mts`, `job-background.mts`, `_lib/{auth,paths,screen,github,agents,agents-data,console,console-store,deps,proposals,tools,generated.d}.ts`, `_lib/routes/` | agent-console-engineer | `_lib/auth.ts` per ADR 0008 |
 | `netlify/functions/_lib/{insights-prompt,insights-rules}.ts` | insight-writer | `insights-rules.ts` is a temporary copy (§8) |
 | `netlify/functions/_lib/worldbank.ts` | worldbank-api-integrator | |
-| `netlify/functions/_lib/{env,anthropic,budget,ratelimit,http,blobs}.ts`, `netlify.toml`, `scripts/{build-agents.ts,assert-clean-env.mjs,scan-secrets.mjs,check-headers.sh,check-supabase-origin.mjs}` | netlify-engineer | `_generated/` is git-ignored (ADR 0004); agent-console-engineer may extend `build-agents.ts` only through an orchestrator task (§8) |
+| `netlify/functions/_lib/{env,anthropic,budget,ratelimit,http,blobs}.ts`, `netlify.toml`, `scripts/{build-agents.ts,assert-clean-env.mjs,scan-secrets.mjs,check-headers.sh,gen-headers.mjs}` | netlify-engineer | `_generated/` is git-ignored (ADR 0004); agent-console-engineer may extend `build-agents.ts` only through an orchestrator task (§8) |
 | `scripts/gen-icons.mjs`, `public/offline.html` | pwa-mobile-expert | |
 | `scripts/check-boundaries.mjs` | software-architect | Grown from `knowledge/software-architect/examples/01` |
 | `supabase/**` | supabase-auth-engineer | The owner runs the SQL; no agent applies it |

@@ -19,7 +19,7 @@ Clarifications after the Phase B build review (2026-12-11, keep the decision): (
 `src/contracts` includes small pure functions that belong to a schema and import nothing but zod and other
 contract files (as `hasDigitOutsidePlaceholders` in `insight.ts` already does). Rules that the browser and a
 Function must apply identically go there, not into two copies: the copy in
-`netlify/functions/_lib/insights-rules.ts` is accepted only until it moves into `src/contracts` (build
+`netlify/functions/_lib/insights-rules.ts` was accepted only until it moves into `src/contracts` (build
 contract §8). (2) Under ADR 0003 path B, `src/app/account-main.tsx` and `src/app/account-router.tsx` are the
 `account.html` entry; they belong to `src/app` and follow its rules, and public routes may import
 `src/app/api/auth.ts` only for display helpers that never load supabase-js (the client is a dynamic import).

@@ -1504,4 +1504,4 @@ dynamic import. 324 Function/build/auth tests pass. Live T/N/CN/B10 header check
 | L7 | low | /agents CSP | `require-trusted-types-for 'script'` (recommended) is missing. | netlify-engineer |
 | L8 | low | knowledge/security-privacy-expert/examples/02-path-guard.mjs | DENY lacks `account.html`, `vendor/**` (now in paths.ts). | meta-agent |
 
-Owner step before release: fill `<PROJECT-REF>` in netlify.toml (`scripts/check-supabase-origin.mjs --write`).
+Owner step before release: none for the Supabase origin any more (2026-12-11, netlify-engineer): `scripts/gen-headers.mjs` writes `dist/_headers` from `VITE_SUPABASE_URL` at build time. New owner step: set `RATE_LIMIT_SALT` (secret, 16+ characters). M2, M3, L2, L3, L5, L7 fixed in that change.

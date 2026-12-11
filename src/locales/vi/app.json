@@ -364,5 +364,7 @@
   "dateOrder.sheet.close": "Đóng",
   "home.error.dismiss": "Đóng",
   "score.example.in": "{value} trong cột {column}",
-  "score.columns": "Các cột: {columns}"
+  "score.columns": "Các cột: {columns}",
+  "update.available": "Đã có phiên bản Mise mới.",
+  "update.reload": "Tải lại"
 }

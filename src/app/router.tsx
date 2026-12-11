@@ -20,6 +20,7 @@ import { WhatWeSendSheet } from './features/shell/WhatWeSendSheet.tsx';
 import { AccountStatus } from './routes/account/AccountStatus.tsx';
 import { scoreText } from './features/check/issues.ts';
 import { useActions, useSession } from './store/store.tsx';
+import { useUpdatePrompt } from './useUpdatePrompt.ts';
 
 // The only file in src/app that imports react-router (build contract §2). Every route is lazy, one file per route.
 const lazyRoute = (load: () => Promise<{ default: React.ComponentType }>) => async () => ({
@@ -49,6 +50,8 @@ const NAV: readonly { to: string; key: MessageKey }[] = [
   { to: '/dashboard', key: 'nav.dashboard' },
   { to: '/kit', key: 'nav.kit' },
   { to: '/learn', key: 'nav.learn' },
+  { to: '/how-it-works', key: 'footer.howItWorks' },
+  { to: '/resources', key: 'footer.resources' },
 ];
 const FOOTER: readonly { to: string; key: MessageKey }[] = [
   { to: '/how-it-works', key: 'footer.howItWorks' },
@@ -87,6 +90,8 @@ function Shell() {
   const session = useSession();
   const actions = useActions();
   const [sheet, setSheet] = useState<SheetName>(null);
+  const update = useUpdatePrompt();
+  const [updateDismissed, setUpdateDismissed] = useState(false);
   useFocusOnNavigate(mainRef);
 
   // The store asks for a move (replay and Auto-Clean go straight to the preview).
@@ -140,6 +145,16 @@ function Shell() {
           }
         />
         <main id="main" ref={mainRef} tabIndex={-1} className="app-main">
+          {update.waiting && !updateDismissed && (
+            <Notice
+              dismissLabel={t('clean.dismiss')}
+              onDismiss={() => setUpdateDismissed(true)}
+              actionLabel={t('update.reload')}
+              onAction={update.reload}
+            >
+              {t('update.available')}
+            </Notice>
+          )}
           {notice && (
             <Notice
               dismissLabel={t('clean.dismiss')}

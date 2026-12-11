@@ -12,6 +12,8 @@ export interface IssueCardProps {
   /** Learn mode: the four short parts expanded, otherwise behind a disclosure. */
   learn: { whyLabel: string; open: boolean; parts: readonly { label: string; text: string }[] };
   sql?: { label: string; hint: string; code: string; copyLabel: string; copiedLabel: string };
+  /** Colour band of the left edge (never the only signal: the status badge carries the words). */
+  band?: 'green' | 'amber' | 'red';
   children?: ReactNode;
 }
 
@@ -24,10 +26,11 @@ export function IssueCard({
   penalty,
   learn,
   sql,
+  band,
   children,
 }: IssueCardProps) {
   return (
-    <li className="card issue-card">
+    <li className="card issue-card" data-band={band}>
       <h3>{title}</h3>
       <p className="issue-status">
         <span className="badge" aria-hidden="false">

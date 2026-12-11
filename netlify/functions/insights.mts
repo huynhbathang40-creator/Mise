@@ -5,6 +5,7 @@
 // Flow: strict payload schema + 16 KB cap -> reserve budget -> claude-haiku-5-5 (structured output, effort low, cached system
 // prompt) -> settle with the real usage (cache reads at 10 %, D20) -> keep only sentences that pass the digit/placeholder rules.
 //  - A refusal (`stop_reason: "refusal"`) is settled and ends here with `{ fallback: true }` (D20): no other model is tried.
+//  - `Origin` must equal the site URL (403 before the body is read); no cookies or tokens are involved.
 //  - Only an error or overload (HTTP 408/409/429/5xx, or no response) goes to claude-sonnet-5-5, once.
 //  - Over budget, a missing key, an invalid reply or nothing valid: `{ fallback: true }`, and the app shows its templates.
 // Logs hold counts, timings and token use only: never the payload, the reply text, a header or an IP address.
@@ -19,22 +20,55 @@ import { MODEL_IDS, createInsightsClient } from './_lib/anthropic.ts';
 import type { Anthropic } from './_lib/anthropic.ts';
 import { estimateReserve, reserve } from './_lib/budget.ts';
 import type { ReserveResult, UsageLike } from './_lib/budget.ts';
-import { MissingEnvError } from './_lib/env.ts';
-import { errorResponse, json, methodNotAllowed, readJsonBody } from './_lib/http.ts';
+import { MissingEnvError, readEnv } from './_lib/env.ts';
+import { errorResponse, json, methodNotAllowed, originMatches, readJsonBody } from './_lib/http.ts';
 import {
   INSIGHT_MAX_TOKENS,
   REPLY_SCHEMA,
   SYSTEM_PROMPT,
   userMessage,
 } from './_lib/insights-prompt.ts';
-import { keepValid } from './_lib/insights-rules.ts';
-import type { RawInsight } from './_lib/insights-rules.ts';
+import { sentenceProblems } from '../../src/contracts/insight-rules.ts';
+
+interface RawInsight {
+  id: string;
+  en: string;
+  vi: string;
+}
+
+/** Keep the model's insights that are valid in both languages, once per fact id; count the rest. */
+function keepValid(
+  items: readonly RawInsight[],
+  payload: InsightPayload,
+): { kept: RawInsight[]; rejected: number } {
+  const facts = new Map(payload.facts.map((f) => [f.id, f]));
+  const names = payload.columns.map((c) => c.name);
+  const seen = new Set<string>();
+  const kept: RawInsight[] = [];
+  let rejected = 0;
+  for (const it of items) {
+    const fact = facts.get(it.id);
+    if (
+      !fact ||
+      seen.has(it.id) ||
+      sentenceProblems(it.en, fact, names).length + sentenceProblems(it.vi, fact, names).length > 0
+    ) {
+      rejected++;
+      continue;
+    }
+    seen.add(it.id);
+    kept.push({ id: it.id, en: it.en, vi: it.vi });
+  }
+  return { kept, rejected };
+}
 
 type Line = Record<string, string | number | boolean>;
 
 export interface InsightsDeps {
   /** A client for ANTHROPIC_INSIGHTS_KEY; throws `MissingEnvError` when the key is unset. */
   client(): Pick<Anthropic, 'messages'>;
+  /** The site URL (Netlify `URL`); the request `Origin` must equal it. */
+  siteUrl(): string | undefined;
   reserve(tokens: number): Promise<ReserveResult>;
   now(): number;
   log(line: Line): void;
@@ -64,7 +98,12 @@ async function attempt(
     const res = await deps.client().messages.create({
       model,
       max_tokens: INSIGHT_MAX_TOKENS,
-      thinking: { type: 'disabled' },
+      // Haiku 5.5 accepts `disabled` at effort low. Sonnet 5.5 returns a 400 for `disabled`; `between_tools` is its thinking-off form
+      // (valid at effort high or below, no other field).
+      thinking:
+        model === MODEL_IDS.sonnet
+          ? { type: 'between_tools' as const }
+          : { type: 'disabled' as const },
       system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: user }],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: REPLY_SCHEMA } },
@@ -122,6 +161,11 @@ export function makeInsightsHandler(deps: InsightsDeps) {
   return async (req: Request): Promise<Response> => {
     const t0 = deps.now();
     if (req.method !== 'POST') return methodNotAllowed(['POST']);
+    // Same check as the console Functions (_lib/http.ts), before the body is read: a cross-site page cannot spend the budget.
+    if (!originMatches(req, deps.siteUrl())) {
+      deps.log({ route: 'insights', outcome: 'forbidden_origin', ms: deps.now() - t0 });
+      return errorResponse(403, 'forbidden_origin');
+    }
 
     const body = await readJsonBody(req, insightPayloadSchema, INSIGHT_PAYLOAD_MAX_BYTES);
     if (!body.ok) return body.response;
@@ -188,6 +232,7 @@ export function makeInsightsHandler(deps: InsightsDeps) {
 
 const handler = makeInsightsHandler({
   client: () => createInsightsClient(),
+  siteUrl: () => readEnv('URL'),
   reserve: (tokens) => reserve('insights', tokens),
   now: () => Date.now(),
   log: (line) => console.log(JSON.stringify(line)),

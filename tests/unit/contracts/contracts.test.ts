@@ -55,6 +55,7 @@ describe('src/contracts stays importable by Functions (ADR 0001)', () => {
     expect(files).toEqual([
       'dashboard.ts',
       'health-config.ts',
+      'insight-rules.ts',
       'insight.ts',
       'kit.ts',
       'profile.ts',

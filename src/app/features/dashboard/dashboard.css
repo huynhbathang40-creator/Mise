@@ -1,5 +1,5 @@
 /* Dashboard layout. Solid surfaces for dense data (glass is for chrome); colours and spacing come from the tokens.
-   One column on phones, two from 768 px; the KPI row scrolls sideways. Targets are 44 px (--target). */
+   One column on phones, two from 768 px; the KPI cards wrap (no sideways scroll). Targets are 44 px (--target). */
 .dash {
   display: flex;
   flex-direction: column;
@@ -28,18 +28,15 @@
 }
 
 .dash-kpis {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
   gap: var(--space-3);
   margin: 0;
-  padding: 0 0 var(--space-2);
+  padding: 0;
   list-style: none;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
 }
 .dash-kpi {
-  flex: 0 0 auto;
-  min-width: 10rem;
-  scroll-snap-align: start;
+  min-width: 0;
   padding: var(--space-3) var(--space-4);
 }
 .dash-kpi p {
@@ -100,12 +97,12 @@
 
 .dash-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 @media (min-width: 768px) {
   .dash-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 .dash-panel {
@@ -198,8 +195,4 @@
   word-break: break-word;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .dash-kpis {
-    scroll-behavior: auto;
-  }
-}
+

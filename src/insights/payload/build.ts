@@ -17,7 +17,12 @@ import type {
   PayloadFact,
   PayloadFactValue,
 } from '../../contracts/insight.ts';
-import { ItemMasker, columnIsPersonal, headerLooksPersonal } from './mask-pii.ts';
+import {
+  ItemMasker,
+  columnIsPersonal,
+  headerLooksPersonal,
+  valueLooksPersonal,
+} from './mask-pii.ts';
 
 type Semantic = (typeof INSIGHT_SEMANTIC_TYPES)[number];
 
@@ -99,7 +104,9 @@ export function buildInsightPayload(
         reason = 'small_cell';
         break;
       }
-      const personal = columnIsPersonal(v.column, semantic.get(v.column));
+      // By column (name, id, free text) and by the value itself: an email, phone or ID number in an innocent column is masked too.
+      const personal =
+        columnIsPersonal(v.column, semantic.get(v.column)) || valueLooksPersonal(v.value);
       const text = personal ? masker.mask(v.column, v.value) : v.value;
       if (text.length === 0 || text.length > 80 || CONTROL.test(text)) {
         reason = 'bad_label';

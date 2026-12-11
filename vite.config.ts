@@ -25,10 +25,27 @@ function entryRoutes(): Plugin {
   return { name: 'mise-entry-routes', configureServer: hook, configurePreviewServer: hook };
 }
 
+// The service worker never answers /account/* or /agents/* (D17), so those pages do not register it: drop the
+// registerSW.js tag vite-plugin-pwa injects into every entry except index.html.
+function registerSwOnlyOnMain(): Plugin {
+  return {
+    name: 'mise-register-sw-main-only',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (/(^|[\\/])index\.html$/.test(ctx.filename)) return html;
+        return html.replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '');
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), entryRoutes(), ...(pwaOptions ? [VitePWA(pwaOptions)] : [])],
+  plugins: [react(), entryRoutes(), ...(pwaOptions ? [VitePWA(pwaOptions)] : []), registerSwOnlyOnMain()],
   build: {
     target: 'es2022',
+    manifest: true, // dist/.vite/manifest.json: tests/build/initial-chunks.test.ts reads it
     rollupOptions: {
       input: {
         main: resolve(import.meta.dirname, 'index.html'),

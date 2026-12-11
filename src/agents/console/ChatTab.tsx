@@ -169,7 +169,7 @@ export function ChatTab({ agents, agent, onPick, onError, onSpend, onShowProposa
       </div>
       <ol className="chat-thread" aria-live="polite">
         {bubbles.map((b, i) => (
-          <li key={i} className="card">
+          <li key={i} className="card" data-who={b.who}>
             <p className="text-caption">{b.who === 'you' ? at('agents.chat.you') : `${agent ?? ''} · ${meta?.modelId ?? ''}`}</p>
             {b.thinking && (
               <details>

@@ -1,11 +1,12 @@
-// Server-side checks on the model's phrasing (docs/05 step 4, docs/09 C7). Owner: insight-writer.
-// A Function may import only `src/contracts`, so the rules that `src/insights/validator` applies in the browser are repeated
-// here; `tests/unit/insights/rules-parity.test.ts` keeps the two copies equal. The browser checks again after this.
-import { hasDigitOutsidePlaceholders, placeholdersIn } from '../../../src/contracts/insight.ts';
-import type { InsightKind, InsightPayload, PayloadFact } from '../../../src/contracts/insight.ts';
+// The ONE copy of the rules that decide whether a phrased insight sentence is acceptable (docs/05 step 4, docs/09 C7).
+// Pure, depends only on `./insight.ts` (zod). Imported by `src/insights` (browser check) and `netlify/functions` (server check).
+// Owner: insight-writer.
+import { hasDigitOutsidePlaceholders, placeholdersIn } from './insight.ts';
+import type { InsightKind, PayloadFact } from './insight.ts';
 
 export const MAX_WORDS = 45;
 
+/** Which placeholders each kind must use (exactly once) and may use (at most once). Anything else is unknown. */
 export const PLACEHOLDER_RULES: Record<
   InsightKind,
   { required: readonly string[]; optional: readonly string[] }
@@ -23,21 +24,35 @@ export const PLACEHOLDER_RULES: Record<
   data_quality: { required: ['score'], optional: ['issues'] },
 };
 
+// Not listed on purpose (found by testing, knowledge example 01): "không" (not), "một" (a), "năm" (year), "ba" (father).
 export const SPELLED =
   /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million|billion|half|third|quarter|double|twice|triple|dozen|percent)\b|(?<![\p{L}\p{M}])(hai|bốn|sáu|bảy|tám|chín|mười|trăm|nghìn|ngàn|triệu|tỷ|tỉ|nửa|gấp đôi|gấp ba|phần trăm)(?![\p{L}\p{M}])/iu;
 
-const MARKUP = /[<>`]|https?:|www\.|\]\(|\*\*/i;
+export const MARKUP = /[<>`]|https?:|www\.|\]\(|\*\*/i;
 const PLACEHOLDER = /\{\{[a-z][a-z0-9_]{0,23}\}\}/g;
 
-/** Is this sentence acceptable for this fact? Codes only; nothing from the text is returned. */
+export type SentenceError =
+  | 'empty'
+  | 'too_long'
+  | 'digit'
+  | 'spelled_number'
+  | 'markup'
+  | 'missing_placeholder'
+  | 'repeated_placeholder'
+  | 'unknown_placeholder';
+
+/**
+ * Check one phrased sentence for a fact. `knownNames` are column names the sentence may mention (a column called "Quarter" is
+ * not a number); they are taken out before the spelled-number check, never before the digit check. Codes only.
+ */
 export function sentenceProblems(
   text: string,
-  fact: PayloadFact,
-  knownNames: readonly string[],
-): string[] {
+  fact: Pick<PayloadFact, 'kind' | 'values'>,
+  knownNames: readonly string[] = [],
+): SentenceError[] {
   const t = text.normalize('NFC');
   if (t.trim() === '') return ['empty'];
-  const problems = new Set<string>();
+  const problems = new Set<SentenceError>();
   if (t.trim().split(/\s+/).length > MAX_WORDS) problems.add('too_long');
   if (hasDigitOutsidePlaceholders(t)) problems.add('digit');
   let bare = t.replace(PLACEHOLDER, ' ');
@@ -55,36 +70,4 @@ export function sentenceProblems(
   for (const r of PLACEHOLDER_RULES[fact.kind].required)
     if (!counts.has(r)) problems.add('missing_placeholder');
   return [...problems];
-}
-
-export interface RawInsight {
-  id: string;
-  en: string;
-  vi: string;
-}
-
-/** Keep the model's insights that are valid in both languages, once per fact id; count the rest. */
-export function keepValid(
-  items: readonly RawInsight[],
-  payload: InsightPayload,
-): { kept: RawInsight[]; rejected: number } {
-  const facts = new Map(payload.facts.map((f) => [f.id, f]));
-  const names = payload.columns.map((c) => c.name);
-  const seen = new Set<string>();
-  const kept: RawInsight[] = [];
-  let rejected = 0;
-  for (const it of items) {
-    const fact = facts.get(it.id);
-    if (
-      !fact ||
-      seen.has(it.id) ||
-      sentenceProblems(it.en, fact, names).length + sentenceProblems(it.vi, fact, names).length > 0
-    ) {
-      rejected++;
-      continue;
-    }
-    seen.add(it.id);
-    kept.push({ id: it.id, en: it.en, vi: it.vi });
-  }
-  return { kept, rejected };
 }

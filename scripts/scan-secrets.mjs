@@ -25,6 +25,7 @@ export const DIST_PATTERNS = [
   [/prompt_sha/, 'agent prompt hash (ADR 0004): prompt_sha'],
   [/## Before you answer/, 'agent prompt sentinel (ADR 0004): ## Before you answer'],
   [/\.claude\/agents/, 'agent definition path text (ADR 0004): .claude/agents'],
+  [/<knowledge_file path=/, 'agent knowledge marker (ADR 0004): <knowledge_file path='],
 ];
 const FORBIDDEN_FILE_NAMES = new Set(['agents.json']);
 

@@ -16,7 +16,8 @@ export function DropZone({ hint, cta, or, inputLabel, disabled, onFile }: DropZo
   const id = useId();
   return (
     <div
-      className={`drop-zone card${over ? ' is-over' : ''}`}
+      className={`drop-zone card${over ? ' is-over is-dragover' : ''}`}
+      data-dragover={over ? 'true' : undefined}
       onDragOver={(e) => {
         e.preventDefault();
         if (!disabled) setOver(true);

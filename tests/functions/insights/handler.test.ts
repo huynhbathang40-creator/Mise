@@ -133,6 +133,7 @@ function setup(steps: (Msg | Error)[], opts: { limit?: number; key?: boolean } =
         limit: opts.limit ?? 100_000,
         now: new Date('2026-12-11T10:00:00Z'),
       }),
+    siteUrl: () => 'https://mise.test',
     now: () => 0,
     log: (l) => logs.push(l),
   };
@@ -142,7 +143,7 @@ function setup(steps: (Msg | Error)[], opts: { limit?: number; key?: boolean } =
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   new Request('https://mise.test/api/insights', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: { 'content-type': 'application/json', origin: 'https://mise.test', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 const used = (store: ReturnType<typeof memoryStore>) =>
@@ -161,7 +162,7 @@ describe('POST /api/insights', () => {
     expect(create).toHaveBeenCalledTimes(1);
     const args = create.mock.calls[0]?.[0] as unknown as CallArgs;
     expect(args.model).toBe('claude-haiku-5-5');
-    expect(args.thinking).toEqual({ type: 'disabled' });
+    expect(args.thinking).toEqual({ type: 'disabled' }); // Haiku accepts it at effort low
     expect(args.output_config.effort).toBe('low');
     expect(args.output_config.format.type).toBe('json_schema');
     expect(args.system[0]?.text).toBe(SYSTEM_PROMPT);
@@ -267,6 +268,10 @@ describe('POST /api/insights', () => {
         'claude-sonnet-5-5',
       ]);
       expect(logs[0]).toMatchObject({ outcome: 'ok', model: 'claude-sonnet-5-5' });
+      // Sonnet 5.5 400s on `thinking: disabled`; its thinking-off form is `between_tools`.
+      expect((create.mock.calls[1]?.[0] as unknown as CallArgs).thinking).toEqual({
+        type: 'between_tools',
+      });
     },
   );
 
@@ -307,6 +312,30 @@ describe('POST /api/insights', () => {
   });
 });
 
+describe('Origin check', () => {
+  it.each([
+    [{ origin: 'https://evil.test' }],
+    [{ origin: 'null' }],
+    [{ origin: 'https://mise.test/' }],
+    [{ origin: '' }],
+  ])('403 before the body is read or any budget is used (%j)', async (headers) => {
+    const { handler, create, store } = setup([]);
+    const res = await handler(post('{not json', headers));
+    expect(res.status).toBe(403);
+    expect(create).not.toHaveBeenCalled();
+    expect(store.data.size).toBe(0);
+  });
+  it('403 when the request has no Origin header at all', async () => {
+    const { handler } = setup([]);
+    const req = new Request('https://mise.test/api/insights', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    expect((await handler(req)).status).toBe(403);
+  });
+});
+
 describe('payload checks (docs/09 C7)', () => {
   it('rejects extra fields, nested rows, bad JSON, wrong type, wrong method', async () => {
     const { handler, create } = setup([]);
@@ -324,7 +353,7 @@ describe('payload checks (docs/09 C7)', () => {
         await handler(
           new Request('https://mise.test/api/insights', {
             method: 'POST',
-            headers: { 'content-type': 'text/plain' },
+            headers: { 'content-type': 'text/plain', origin: 'https://mise.test' },
             body: JSON.stringify(payload),
           }),
         )
@@ -346,7 +375,7 @@ describe('payload checks (docs/09 C7)', () => {
     expect((await handler(post(pad(INSIGHT_PAYLOAD_MAX_BYTES + 1)))).status).toBe(413);
     const chunked = new Request('https://mise.test/api/insights', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'https://mise.test' },
       body: new ReadableStream({
         start(c) {
           c.enqueue(new TextEncoder().encode(pad(INSIGHT_PAYLOAD_MAX_BYTES + 1)));
@@ -408,7 +437,7 @@ describe('system prompt', () => {
 
 describe('prompt examples obey the rules they teach', () => {
   it('every example output has no digit and uses the required placeholders of its kind', async () => {
-    const { sentenceProblems } = await import('../../../netlify/functions/_lib/insights-rules.ts');
+    const { sentenceProblems } = await import('../../../src/contracts/insight-rules.ts');
     const lines = SYSTEM_PROMPT.split('\n');
     let checked = 0;
     lines.forEach((line, i) => {

@@ -16,6 +16,7 @@ import { useActions, useSession } from '../../store/store.tsx';
 import { useShell } from '../shell/ShellContext.tsx';
 
 const PREVIEW_ROWS = 50;
+const ENGINE_ROW_ID = '_mise_row';
 type Rows = { columns: string[]; rows: (string | number | boolean | null)[][] };
 
 function useWide(): boolean {
@@ -177,10 +178,14 @@ function Preview({ heading }: { heading: React.RefObject<HTMLHeadingElement | nu
           engine.previewRows({ step: 0, offset: 0, limit: PREVIEW_ROWS }),
           engine.previewRows({ step: last === 0 ? 0 : last, offset: 0, limit: PREVIEW_ROWS }),
         ]);
-        const shape = (r: typeof b): Rows => ({
-          columns: r.columns.map((c) => c.name),
-          rows: r.rows.map((x) => [...x]),
-        });
+        // The engine's row id (`_mise_row`) is internal: it drives the changed-cell marks but is never shown.
+        const shape = (r: typeof b): Rows => {
+          const keep = r.columns.map((c, i) => (c.name === ENGINE_ROW_ID ? -1 : i)).filter((i) => i >= 0);
+          return {
+            columns: keep.map((i) => r.columns[i]?.name ?? ''),
+            rows: r.rows.map((x) => keep.map((i) => x[i] ?? null)),
+          };
+        };
         if (live) {
           setData({ key, before: shape(b), after: shape(a) });
           setTableError(false);

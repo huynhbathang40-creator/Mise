@@ -6,6 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { startSite } from './netlify-emulator.ts';
+import { buildHeaderRules } from '../../scripts/gen-headers.mjs';
 import { ROOT, hasPython, parseToml } from './toml.ts';
 import type { NetlifyToml } from './toml.ts';
 
@@ -15,7 +16,7 @@ const SUPA = `https://${REF}.supabase.co`;
 const hasCurl = await exec('curl', ['--version']).then(() => true, () => false);
 const suite = hasPython && hasCurl ? describe : describe.skip;
 
-const original = readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8').replaceAll('https://<PROJECT-REF>.supabase.co', SUPA);
+const original = readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
 
 async function run(cfg: NetlifyToml, mode = 'B') {
   const site = await startSite(cfg);
@@ -29,10 +30,11 @@ async function run(cfg: NetlifyToml, mode = 'B') {
     await site.stop();
   }
 }
-const clone = (): NetlifyToml => parseToml(original);
+// Redirects come from netlify.toml; headers from scripts/gen-headers.mjs (what the build writes into dist/_headers).
+const clone = (): NetlifyToml => ({ ...parseToml(original), headers: buildHeaderRules(SUPA) });
 
 suite('scripts/check-headers.sh against the emulated site', () => {
-  it('passes for the committed netlify.toml', async () => {
+  it('passes for the committed netlify.toml and the generated headers', async () => {
     const r = await run(clone());
     expect(r.out).toContain('all checks passed');
     expect(r.code).toBe(0);
@@ -58,7 +60,7 @@ suite('scripts/check-headers.sh against the emulated site', () => {
 
   it('fails when the agents or account pages lose the Supabase origin', async () => {
     const cfg = clone();
-    const rule = cfg.headers!.find((h) => h.for === '/agents/*')!;
+    const rule = cfg.headers!.find((h) => h.for === '/agents*')!;
     rule.values['Content-Security-Policy'] = rule.values['Content-Security-Policy']!.replace(` ${SUPA}`, '');
     const r = await run(cfg);
     expect(r.code).toBe(1);

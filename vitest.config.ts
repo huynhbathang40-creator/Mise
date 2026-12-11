@@ -27,6 +27,8 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
+          // Fake salt so the Function tests can hash rate-limit keys (a real one is a Netlify secret; ratelimit.ts fails safe without it).
+          env: { RATE_LIMIT_SALT: 'vitest-only-rate-limit-salt' },
           include: ['src/**/*.test.ts', 'tests/**/*.test.ts', 'netlify/**/*.test.ts'],
           exclude: [...domGlobs, 'tests/e2e/**', 'node_modules/**'],
         },

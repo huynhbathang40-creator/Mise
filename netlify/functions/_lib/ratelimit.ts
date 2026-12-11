@@ -4,9 +4,10 @@
 //   store `ratelimit`, key `<scope>/<subject hash>`; value `{ start, count }` (one key per subject and scope, so the
 //   store does not grow with time). Strict mode reads strongly and writes with `onlyIfMatch`; lossy mode is
 //   a plain read-then-write for cheap read routes. Fail closed: a Blobs error denies (unless `failOpen`).
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import type { Context } from '@netlify/functions';
 import { strongStore } from './blobs.ts';
+import { readEnv } from './env.ts';
 import type { CasStore } from './blobs.ts';
 
 export const RATELIMIT_STORE = 'ratelimit';
@@ -36,9 +37,23 @@ export interface RateLimitResult {
 
 const MAX_ATTEMPTS = 5;
 
-/** A short stable hash, so raw IP addresses never become Blobs keys or log lines. */
-export function hashSubject(subject: string): string {
-  return createHash('sha256').update(subject).digest('hex').slice(0, 24);
+export const MIN_SALT_LENGTH = 16;
+
+/**
+ * A short stable keyed hash (HMAC-SHA256 with the secret `RATE_LIMIT_SALT`), so raw IP addresses never become Blobs keys or
+ * log lines and the key cannot be reversed by hashing all IPv4 addresses (security review L3). Fail-safe: with no salt (or
+ * one shorter than 16 characters) it throws and `checkRateLimit` answers `unavailable` (deny), never an unsalted hash.
+ */
+export function hashSubject(subject: string, salt: string | undefined = readEnv('RATE_LIMIT_SALT')): string {
+  if (salt === undefined || salt.length < MIN_SALT_LENGTH) throw new MissingSaltError();
+  return createHmac('sha256', salt).update(subject).digest('hex').slice(0, 24);
+}
+
+export class MissingSaltError extends Error {
+  constructor() {
+    super(`RATE_LIMIT_SALT is not set or shorter than ${MIN_SALT_LENGTH} characters`);
+    this.name = 'MissingSaltError';
+  }
 }
 
 /**
@@ -71,12 +86,12 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
     throw new RangeError('limit and windowSeconds must be positive integers');
   }
   const nowMs = (opts.now ?? new Date()).getTime();
-  const key = `${opts.scope}/${hashSubject(opts.subject)}`;
   const unavailable = (): RateLimitResult =>
     opts.failOpen === true
       ? { allowed: true, remaining: 0, retryAfterSeconds: 0 }
       : { allowed: false, remaining: 0, retryAfterSeconds: opts.windowSeconds, reason: 'unavailable' };
   try {
+    const key = `${opts.scope}/${hashSubject(opts.subject)}`;
     const store = opts.store ?? strongStore(RATELIMIT_STORE);
     const strict = opts.strict !== false;
     for (let attempt = 0; attempt < (strict ? MAX_ATTEMPTS : 1); attempt++) {
@@ -93,7 +108,8 @@ export async function checkRateLimit(opts: RateLimitOptions): Promise<RateLimitR
       if (written) return { allowed: true, remaining: opts.limit - next.count, retryAfterSeconds: retryAfter };
     }
     return unavailable();
-  } catch {
+  } catch (error) {
+    if (error instanceof MissingSaltError) console.error('rate limit: RATE_LIMIT_SALT is missing or too short; denying');
     return unavailable();
   }
 }

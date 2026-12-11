@@ -141,6 +141,28 @@ describe('buildInsightPayload', () => {
     expect(r.masked).toBe(2);
   });
 
+  it('masks label values that look personal even in an innocent column (canary)', () => {
+    const labels = ['CANARY_PII_b@example.com', '+84 912 345 678', '079204001234', '0912.345.678'];
+    const r = buildInsightPayload(
+      labels.map((l, i) => share(`i${i + 1}`, 'Region', l, 9)),
+      schema,
+      { alias: false },
+    );
+    if (!r.ok) throw new Error(r.reason);
+    for (const bad of ['CANARY_PII', '912', '079204', '345 678']) expect(r.body).not.toContain(bad);
+    expect(r.payload.facts.map((f) => (f.values.top as { value: string }).value)).toEqual([
+      'Item 1',
+      'Item 2',
+      'Item 3',
+      'Item 4',
+    ]);
+    const plain = buildInsightPayload([share('i1', 'Region', 'North', 40)], schema, {
+      alias: false,
+    });
+    if (!plain.ok) throw new Error(plain.reason);
+    expect(plain.body).toContain('North'); // ordinary labels are untouched
+  });
+
   it('aliases column names on request and keeps the map on the device', () => {
     const r = buildInsightPayload([share('i1', 'Region', 'North', 40), change('i2')], schema, {
       alias: true,

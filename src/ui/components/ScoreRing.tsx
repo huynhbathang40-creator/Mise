@@ -17,7 +17,7 @@ const C = 2 * Math.PI * R;
 export function ScoreRing({ score, band, bandLabel, label, valueText }: ScoreRingProps) {
   const filled = (Math.max(0, Math.min(100, score)) / 100) * C;
   return (
-    <div className="score-ring" role="img" aria-label={label}>
+    <div className="score-ring" data-band={band} style={{ '--score': score } as React.CSSProperties} role="img" aria-label={label}>
       <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
         <circle className="score-ring-track" cx="60" cy="60" r={R} />
         <circle

@@ -173,6 +173,7 @@ function GroupCard({ group, learn }: { group: IssueGroup; learn: boolean }) {
   const on = opt ? opt.columns.every((c) => extras[opt.kind].includes(c)) : false;
   return (
     <IssueCard
+      band={group.status === 'fix' ? 'red' : group.status === 'flag' ? 'amber' : undefined}
       title={t(key('title'))}
       status={t(`issue.status.${group.status}` as MessageKey)}
       affected={t('score.affected', { n: group.affected, total: group.denominator })}

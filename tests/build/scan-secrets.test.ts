@@ -48,6 +48,7 @@ describe('scanDist', () => {
     ['a prompt hash', '{"prompt_sha":"abc"}'],
     ['the prompt sentinel', '## Before you answer\nRead every file'],
     ['agent path text', 'see .claude/agents/orchestrator.md'],
+    ['the knowledge-file marker', '<knowledge_file path="knowledge/x.md">'],
   ];
   it.each(payloads)('fails on %s, in a map, a worker and a service worker alike', (_label, payload) => {
     for (const file of ['assets/app.js', 'assets/app.js.map', 'assets/db.worker.js', 'sw.js', 'index.html']) {
