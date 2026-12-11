@@ -195,21 +195,48 @@ Anti-enumeration check: `account.check.signup` is shown for new and existing ema
 | Key | EN | VI |
 |---|---|---|
 | `account.check.title` | Check your email | Kiểm tra email của bạn |
-| `account.check.signup` | We sent a link to {email}. Open it on this device to finish. | Mise đã gửi một liên kết đến {email}. Hãy mở liên kết trên thiết bị này để hoàn tất. |
-| `account.check.reset` | If {email} has an account, we sent a link to reset the password. | Nếu {email} có tài khoản, Mise đã gửi một liên kết để đặt lại mật khẩu. |
+| `account.check.signup` **(revised)** | If {email} is right, an email is on its way. Open the link in it on any device, or enter the code here. | Nếu {email} đúng, một email đang được gửi đến. Hãy mở liên kết trong email trên bất kỳ thiết bị nào, hoặc nhập mã ngay tại đây. |
+| `account.check.reset` **(revised)** | If {email} has an account, an email is on its way with a link and a code to choose a new password. | Nếu {email} có tài khoản, một email đang được gửi đến với liên kết và mã để chọn mật khẩu mới. |
 | `account.check.help` | Nothing arrived? Look in spam or junk, and check the address above. | Chưa thấy email? Hãy xem trong thư rác (spam) và kiểm tra lại địa chỉ ở trên. |
 | `account.check.resend` | Resend email | Gửi lại email |
 | `account.check.resendWait` | Available in {seconds, plural, one {# second} other {# seconds}} | Có thể gửi lại sau {seconds} giây |
-| `account.check.otherDevice` | If you open the link on another device, you'll be signed in there. | Nếu bạn mở liên kết trên thiết bị khác, bạn sẽ được đăng nhập ở thiết bị đó. |
+| `account.check.otherDevice` **(revised)** | The link works on any device. If it opens on a different device, you'll be asked to tap to confirm there. Or enter the code in this app. | Liên kết dùng được trên bất kỳ thiết bị nào. Nếu bạn mở trên thiết bị khác, bạn sẽ được yêu cầu bấm xác nhận ở đó. Hoặc nhập mã trong ứng dụng này. |
+| `account.check.enterCode` **(new)** | Enter the code | Nhập mã |
 | `account.check.changeEmail` | Use a different email | Dùng email khác |
 | `account.unconfirmed.title` | Your email isn't confirmed yet | Email của bạn chưa được xác nhận |
 | `account.unconfirmed.body` | {email} isn't confirmed yet. Open the link we sent, or ask for a new one. | {email} chưa được xác nhận. Hãy mở liên kết Mise đã gửi, hoặc yêu cầu liên kết mới. |
 | `account.unconfirmed.resend` | Resend confirmation email | Gửi lại email xác nhận |
+| `account.confirm.title` **(new)** | Confirm your email | Xác nhận email của bạn |
+| `account.confirm.prompt` **(new)** | Tap the button to finish. Nothing is confirmed until you do. | Hãy bấm nút để hoàn tất. Chưa có gì được xác nhận cho đến khi bạn bấm. |
+| `account.confirm.button` **(new)** | Confirm my email | Xác nhận email của tôi |
 | `account.confirm.loading` | Confirming your email... | Đang xác nhận email của bạn... |
 | `account.confirm.success` | Your email is confirmed. You're signed in. | Email của bạn đã được xác nhận. Bạn đã đăng nhập. |
 | `account.confirm.expired` | This link has expired or was already used. | Liên kết này đã hết hạn hoặc đã được dùng. |
 | `account.confirm.error` | We couldn't confirm your email. Try the link again, or ask for a new one. | Mise không xác nhận được email của bạn. Hãy thử mở lại liên kết, hoặc yêu cầu liên kết mới. |
 | `account.confirm.continue` | Continue to Mise | Tiếp tục vào Mise |
+
+### 2.5b "Enter the code" screen (new)
+
+Opens from "Enter the code" on the check-your-email screen, for sign-up (`type: email`) and reset (`type: recovery`). The
+code length is a project setting, so no copy writes a digit count; the app passes `{length}` only if it is known.
+Error texts are the same for a wrong, expired or used code and for an unknown email, so they never say which part failed
+or whether an account exists.
+
+| Key | EN | VI |
+|---|---|---|
+| `account.code.title` | Enter the code | Nhập mã |
+| `account.code.body` | Type the code from the email we sent to {email}. | Nhập mã trong email Mise đã gửi đến {email}. |
+| `account.code.label` | Code | Mã |
+| `account.code.help` | The code is in the same email as the link. It works once and expires after a short time. | Mã nằm trong cùng email với liên kết. Mã chỉ dùng được một lần và hết hạn sau một thời gian ngắn. |
+| `account.code.submit` | Confirm code | Xác nhận mã |
+| `account.code.verifying` | Checking the code... | Đang kiểm tra mã... |
+| `account.code.success.signup` | Your email is confirmed. You're signed in. | Email của bạn đã được xác nhận. Bạn đã đăng nhập. |
+| `account.code.success.reset` | Code accepted. Choose a new password. | Mã hợp lệ. Hãy chọn mật khẩu mới. |
+| `account.code.invalid` | That code didn't work. Check it, or ask for a new one. | Mã này không dùng được. Hãy kiểm tra lại, hoặc yêu cầu mã mới. |
+| `account.code.rateLimit` | Too many tries. Wait a few minutes, then try again. | Bạn đã thử quá nhiều lần. Hãy đợi vài phút rồi thử lại. |
+| `account.code.resend` | Send a new code | Gửi mã mới |
+| `account.code.back` | Back to "Check your email" | Quay lại "Kiểm tra email của bạn" |
+| `account.code.a11y` | Code from your email | Mã từ email của bạn |
 
 ### 2.6 Forgot and reset password
 
@@ -219,7 +246,8 @@ Anti-enumeration check: `account.check.signup` is shown for new and existing ema
 | `account.forgot.body` | Enter your email. If it has an account, we'll send a link to choose a new password. | Nhập email của bạn. Nếu email có tài khoản, Mise sẽ gửi một liên kết để chọn mật khẩu mới. |
 | `account.forgot.submit` | Send reset link | Gửi liên kết đặt lại |
 | `account.forgot.rateLimit` | We just sent one. Wait a minute before asking again. | Mise vừa gửi một liên kết. Hãy đợi một phút rồi yêu cầu lại. |
-| `account.reset.checking` | Checking your link... | Đang kiểm tra liên kết của bạn... |
+| `account.reset.checking` **(revised, shown only while the page reads the link, not while it verifies)** | Opening your link... | Đang mở liên kết của bạn... |
+| `account.reset.tapNote` **(new)** | Your link is checked when you tap "Save password". | Liên kết của bạn được kiểm tra khi bạn bấm "Lưu mật khẩu". |
 | `account.reset.title` | Choose a new password | Chọn mật khẩu mới |
 | `account.reset.newPassword` | New password | Mật khẩu mới |
 | `account.reset.submit` | Save password | Lưu mật khẩu |
@@ -331,126 +359,159 @@ Commands and file names are literal text and are not translated.
 
 ---
 
-## 5. Supabase email templates (draft)
+## 5. Supabase email templates (draft, revised for token_hash links and codes)
 
-For SA1 (`supabase-auth-engineer`) to install. Supabase fills the variables written as `{{ .ConfirmationURL }}`; keep them
-exactly. Supabase has **one template per email type**, so SA1 chooses how to deliver the two languages:
+For SA1 (`supabase-auth-engineer`) to install. Source: docs/11-supabase-auth.md §2.4, §5.2, §5.3. Decisions this sheet follows:
 
-- **Option 1 (needs sign-up language to be stored):** one template per language, if SA1 can pick by language.
-- **Option 2 (works with plain Supabase):** one stacked template, Vietnamese first or English first, with the combined
-  subject below. Use the EN block, a divider, then the VI block.
-
-Combined subjects: `Confirm your email for Mise / Xác nhận email của bạn cho Mise` and
-`Reset your Mise password / Đặt lại mật khẩu Mise của bạn`.
+- **One bilingual template per email type** (Confirm signup, Reset password). Supabase has one template per type, and the
+  language is never stored in `user_metadata`. Each template holds the combined subject, an EN block, a divider, then a VI
+  block. **Block order (EN first or VI first) is the owner's choice (Q5); EN first is drafted here.**
+- **The link goes to the site, not to Supabase:** `{{ .SiteURL }}/account/confirm?token_hash={{ .TokenHash }}&type=email` and
+  `{{ .SiteURL }}/account/reset?token_hash={{ .TokenHash }}&type=recovery`. The page verifies only after the person taps, so
+  a mail scanner that opens the link does not use it up. It works on any device.
+- **The same email shows the code** `{{ .Token }}` for the "Enter the code" screen. The copy never says how many digits,
+  because the code length is a project setting.
+- Variables are written exactly as Supabase expects (`{{ .SiteURL }}`, `{{ .TokenHash }}`, `{{ .Token }}`); the names are
+  unverified in docs/11, so SA1 checks the email-templates page before installing. The `&` in the link stays as `&`.
+- Other types (magic link, change email, invite, reauthentication) are never triggered in v1; SA1 sets a short bilingual
+  text so a stray trigger never sends the default English text. Drafted in 5.3.
 
 **Pending the owner (UX question O3):** the privacy-note link and the contact address are not decided. Each template holds
-one marked line, `[PENDING OWNER O3: ...]`. Do not ship the template with the marker in it; replace it or remove the line.
+one marked line per language, `[PENDING OWNER O3: ...]`. Do not ship a template with the marker in it; replace it or remove
+the line.
 
-Anti-enumeration: the texts never say "your account", "already registered" or "no account found". The sign-up mail uses
-"Someone used this email address to create a Mise account", which is true for any recipient. The reset mail says "We received
-a request", which is true whether or not a person typed it.
+Anti-enumeration: the texts never say "your account", "already registered" or "no account found". The sign-up mail says
+"Someone used this email address to create a Mise account", which is true for any recipient. The reset mail says "We
+received a request", which is true whether or not a person typed it.
 
 No pricing, plan or payment wording.
 
-### 5.1 Confirm sign-up
+### 5.1 Confirm sign-up (one template)
 
-**EN**
-
-Subject: `Confirm your email for Mise`
+Subject: `Confirm your email for Mise / Xác nhận email của bạn cho Mise`
 
 ```
+ENGLISH
+
 Hello,
 
 Someone used this email address to create a Mise account. To finish, confirm your email:
 
-[ Confirm my email ]   -> {{ .ConfirmationURL }}
+[ Confirm my email ]   -> {{ .SiteURL }}/account/confirm?token_hash={{ .TokenHash }}&type=email
 
-Open the link on the device you use for Mise. Links expire after a short time and work once.
+Open the link on any device. You will tap a button there to confirm. Links expire after a short time and work once.
 
-If this wasn't you, ignore this email. Nothing happens unless the link is opened.
+Or type this code in the Mise app: {{ .Token }}
+
+If this wasn't you, ignore this email. Nothing happens unless the link is opened or the code is used.
 
 About your data: your files stay on your device. Your account keeps only what signing in needs.
 
 If the button doesn't work, copy this address into your browser:
-{{ .ConfirmationURL }}
+{{ .SiteURL }}/account/confirm?token_hash={{ .TokenHash }}&type=email
 
 [PENDING OWNER O3: link to the privacy note, and contact address for questions]
 
-Mise
-```
+------------------------------
 
-**VI**
+TIẾNG VIỆT
 
-Subject: `Xác nhận email của bạn cho Mise`
-
-```
 Xin chào,
 
 Có người đã dùng địa chỉ email này để tạo tài khoản Mise. Để hoàn tất, hãy xác nhận email của bạn:
 
-[ Xác nhận email của tôi ]   -> {{ .ConfirmationURL }}
+[ Xác nhận email của tôi ]   -> {{ .SiteURL }}/account/confirm?token_hash={{ .TokenHash }}&type=email
 
-Hãy mở liên kết trên thiết bị bạn dùng cho Mise. Liên kết chỉ có hiệu lực trong thời gian ngắn và chỉ dùng được một lần.
+Bạn có thể mở liên kết trên bất kỳ thiết bị nào, rồi bấm nút xác nhận ở đó. Liên kết chỉ có hiệu lực trong thời gian ngắn và chỉ dùng được một lần.
 
-Nếu không phải bạn, hãy bỏ qua email này. Sẽ không có gì xảy ra nếu liên kết không được mở.
+Hoặc nhập mã này trong ứng dụng Mise: {{ .Token }}
+
+Nếu không phải bạn, hãy bỏ qua email này. Sẽ không có gì xảy ra nếu liên kết không được mở hoặc mã không được dùng.
 
 Về dữ liệu của bạn: tệp của bạn luôn ở trên thiết bị của bạn. Tài khoản chỉ giữ những gì cần cho việc đăng nhập.
 
 Nếu nút không hoạt động, hãy sao chép địa chỉ này vào trình duyệt:
-{{ .ConfirmationURL }}
+{{ .SiteURL }}/account/confirm?token_hash={{ .TokenHash }}&type=email
 
 [PENDING OWNER O3: liên kết đến thông báo quyền riêng tư, và địa chỉ liên hệ khi có câu hỏi]
 
 Mise
 ```
 
-### 5.2 Reset password
+### 5.2 Reset password (one template)
 
-**EN**
-
-Subject: `Reset your Mise password`
+Subject: `Reset your Mise password / Đặt lại mật khẩu Mise của bạn`
 
 ```
+ENGLISH
+
 Hello,
 
 We received a request to reset the Mise password for this email address. To choose a new password:
 
-[ Choose a new password ]   -> {{ .ConfirmationURL }}
+[ Choose a new password ]   -> {{ .SiteURL }}/account/reset?token_hash={{ .TokenHash }}&type=recovery
 
-Open the link on the device you use for Mise. It expires after a short time and works once.
+Open the link on any device. It expires after a short time and works once.
+
+Or type this code in the Mise app: {{ .Token }}
 
 If you didn't ask for this, ignore this email. Your password stays the same.
 
 If the button doesn't work, copy this address into your browser:
-{{ .ConfirmationURL }}
+{{ .SiteURL }}/account/reset?token_hash={{ .TokenHash }}&type=recovery
 
 [PENDING OWNER O3: link to the privacy note, and contact address for questions]
 
-Mise
-```
+------------------------------
 
-**VI**
+TIẾNG VIỆT
 
-Subject: `Đặt lại mật khẩu Mise của bạn`
-
-```
 Xin chào,
 
 Mise nhận được yêu cầu đặt lại mật khẩu cho địa chỉ email này. Để chọn mật khẩu mới:
 
-[ Chọn mật khẩu mới ]   -> {{ .ConfirmationURL }}
+[ Chọn mật khẩu mới ]   -> {{ .SiteURL }}/account/reset?token_hash={{ .TokenHash }}&type=recovery
 
-Hãy mở liên kết trên thiết bị bạn dùng cho Mise. Liên kết chỉ có hiệu lực trong thời gian ngắn và chỉ dùng được một lần.
+Bạn có thể mở liên kết trên bất kỳ thiết bị nào. Liên kết chỉ có hiệu lực trong thời gian ngắn và chỉ dùng được một lần.
+
+Hoặc nhập mã này trong ứng dụng Mise: {{ .Token }}
 
 Nếu bạn không yêu cầu, hãy bỏ qua email này. Mật khẩu của bạn vẫn như cũ.
 
 Nếu nút không hoạt động, hãy sao chép địa chỉ này vào trình duyệt:
-{{ .ConfirmationURL }}
+{{ .SiteURL }}/account/reset?token_hash={{ .TokenHash }}&type=recovery
 
 [PENDING OWNER O3: liên kết đến thông báo quyền riêng tư, và địa chỉ liên hệ khi có câu hỏi]
 
 Mise
 ```
 
-The UX spec (S3) says an already-registered email gets "a sensible message by email". Supabase has no template for that
-by default, so it is **not drafted here**. If SA1 finds a way to send one, ask me for a third template with the same rules.
+### 5.3 Unused types (stray-trigger text)
+
+Same bilingual layout, no link, no code. Use for magic link, change email, invite and reauthentication.
+
+Subject: `A message from Mise / Một thông báo từ Mise`
+
+```
+This message was sent by mistake. You don't need to do anything.
+
+Thông báo này được gửi nhầm. Bạn không cần làm gì cả.
+
+Mise
+```
+
+### 5.4 Notes for SA1
+
+- Wording of the code line is `Or type this code in the Mise app:` / `Hoặc nhập mã này trong ứng dụng Mise:` as in docs/11 §5.3.
+  The VI is natural as written; the owner confirms (V8 below).
+- The older line "Open the link on the device you use for Mise" is removed on purpose: the link now works on any device.
+- The UX spec (S3) says an already-registered email gets "a sensible message by email". Supabase has no template for
+  that by default, so it is **not drafted here**. If SA1 finds a way to send one, ask me for a third template with the same rules.
+
+### 5.5 New owner questions from this revision
+
+| # | Question | My choice | Alternative |
+|---|---|---|---|
+| V8 | VI for "Or type this code in the Mise app" | `Hoặc nhập mã này trong ứng dụng Mise` | `Hoặc điền mã này vào ứng dụng Mise` |
+| V9 | VI for the code field and screen title | `Mã` / `Nhập mã` | `Mã xác nhận` / `Nhập mã xác nhận` |
+| Q5 | Block order in the bilingual emails | English first | Vietnamese first |
