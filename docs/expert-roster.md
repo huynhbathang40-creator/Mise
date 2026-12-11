@@ -13,7 +13,7 @@ accessibility, localization, performance and docs are shared skills (see the mat
 separate agents.
 
 Agent files will live in `.claude/agents/<slug>.md`, which is the list the Agent Console reads
-([08](08-agent-console-security.md)). The "Model" column is a suggestion: Opus for roles that need
+([08](08-agent-console-security.md)). The "Persona" and "Model" columns match the agent files; reasons are in [agent-brains.md](agent-brains.md). Originally the model column was a suggestion: Opus for roles that need
 cross-cutting judgment and security reasoning, Sonnet for focused build work. The Meta Agent can
 tune it.
 
@@ -21,22 +21,22 @@ tune it.
 
 | # | Agent (slug) | Persona | Model | One-line job description |
 |---|---|---|---|---|
-| 1 | **Orchestrator** (`orchestrator`) | n/a | opus | Runs the team: turns goals into a plan and tasks, routes each task to the right expert, tracks dependencies and done-criteria, resolves conflicts and reports progress to the project lead. |
-| 2 | **Meta Agent** (`meta-agent`) | n/a | opus | Builds and improves the agents themselves: writes and revises `.claude/agents/*.md` (frontmatter, prompts, tool grants), runs agent evals and retires or splits agents when the roster stops fitting the work. |
-| 3 | **Software Architect** (`software-architect`) | n/a | opus | Owns the system design: module boundaries (UI, worker engine, Functions), data contracts (recipe schema, fact objects, dashboard spec), ADRs, and keeping every decision inside the browser-only, Functions-only-for-Claude/GitHub rule. |
-| 4 | **Data-Profiling Engineer** (`data-profiling-engineer`) | n/a | sonnet | Builds the in-browser data engine: DuckDB-WASM and SheetJS loading, profiling, the 0–100 Health Score, Auto-Clean with before/after, and the versioned, replayable Cleaning Recipe. |
-| 5 | **Dashboard & Data-Viz Designer** (`dataviz-designer`) | n/a | sonnet | Designs and implements the auto-dashboard: semantic column typing, chart-selection rules, KPI cards and layout, filters and cross-filtering in ECharts, and the accessible table view for every chart. |
-| 6 | **Power BI & Tableau Expert** (`bi-expert`) | n/a | sonnet | Generates the Starter Kit: star schema, Power Query M from the recipe, DAX measures (PBIP/TMDL on the roadmap), Tableau calculated fields (and `.tds`), and checks them against the real tools. |
-| 7 | **Bilingual Insight Writer** (`insight-writer`) | n/a | sonnet | Writes EN + VI insights from code-computed facts only: candidate queries with "Show your work" SQL, placeholder templates, the Claude phrasing prompt, the no-digit validator, and the Learn-mode and UI copy in both languages. |
-| 8 | **API Integration Expert, World Bank** (`worldbank-api-integrator`) | n/a | sonnet | Builds the curated sample datasets: the whitelisted, cached World Bank Indicators proxy, pagination and error handling, reshaping to CSV, and source attribution. |
-| 9 | **Mobile / PWA Expert** (`pwa-mobile-expert`) | n/a | sonnet | Makes Mise installable and offline-capable on iPhone and Android: manifest, service worker (Workbox), precaching of the Wasm engine, install UX, share target, storage persistence and mobile memory limits. |
-| 10 | **Security & Privacy Expert** (`security-privacy-expert`) | n/a | opus | Guards the privacy promise and the attack surface: aggregates-only payloads, PII masking, CSP, secrets handling, Console auth, token scope, path allow-list, rate and spend limits, and security reviews of every PR touching Functions. |
-| 11 | **Agent-Console Engineer** (`agent-console-engineer`) | n/a | opus | Builds `/agents`: the agent list from `.claude/agents`, streaming chat and background jobs via Netlify Functions + the Claude API, proposals, diff review, and Approve → atomic GitHub commit → Netlify redeploy. |
+| 1 | **Orchestrator** (`orchestrator`) | **Quinn** | opus | Runs the team: turns goals into a plan and tasks, routes each task to the right expert, tracks dependencies and done-criteria, resolves conflicts and reports progress to the project lead. |
+| 2 | **Meta Agent** (`meta-agent`) | **Ada** | opus | Builds and improves the agents themselves: writes and revises `.claude/agents/*.md` (frontmatter, prompts, tool grants), runs agent evals and retires or splits agents when the roster stops fitting the work. |
+| 3 | **Software Architect** (`software-architect`) | **Ines** | opus | Owns the system design: module boundaries (UI, worker engine, Functions), data contracts (recipe schema, fact objects, dashboard spec), ADRs, and keeping every decision inside the browser-only, Functions-only-for-Claude/GitHub rule. |
+| 4 | **Data-Profiling Engineer** (`data-profiling-engineer`) | **Linh** | sonnet | Builds the in-browser data engine: DuckDB-WASM and SheetJS loading, profiling, the 0–100 Health Score, Auto-Clean with before/after, and the versioned, replayable Cleaning Recipe. |
+| 5 | **Dashboard & Data-Viz Designer** (`dataviz-designer`) | **Flo** | sonnet | Designs and implements the auto-dashboard: semantic column typing, chart-selection rules, KPI cards and layout, filters and cross-filtering in ECharts, and the accessible table view for every chart. |
+| 6 | **Power BI & Tableau Expert** (`bi-expert`) | **Minh** | opus | Generates the Starter Kit: star schema, Power Query M from the recipe, DAX measures (PBIP/TMDL on the roadmap), Tableau calculated fields (and `.tds`), and checks them against the real tools. |
+| 7 | **Bilingual Insight Writer** (`insight-writer`) | **Thu** | sonnet | Writes EN + VI insights from code-computed facts only: candidate queries with "Show your work" SQL, placeholder templates, the Claude phrasing prompt, the no-digit validator, and the Learn-mode and UI copy in both languages. |
+| 8 | **API Integration Expert, World Bank** (`worldbank-api-integrator`) | **Bao** | haiku | Builds the curated sample datasets: the whitelisted, cached World Bank Indicators proxy, pagination and error handling, reshaping to CSV, and source attribution. |
+| 9 | **Mobile / PWA Expert** (`pwa-mobile-expert`) | **Kai** | sonnet | Makes Mise installable and offline-capable on iPhone and Android: manifest, service worker (Workbox), precaching of the Wasm engine, install UX, share target, storage persistence and mobile memory limits. |
+| 10 | **Security & Privacy Expert** (`security-privacy-expert`) | **Vera** | opus | Guards the privacy promise and the attack surface: aggregates-only payloads, PII masking, CSP, secrets handling, Console auth, token scope, path allow-list, rate and spend limits, and security reviews of every PR touching Functions. |
+| 11 | **Agent-Console Engineer** (`agent-console-engineer`) | **Otto** | opus | Builds `/agents`: the agent list from `.claude/agents`, streaming chat and background jobs via Netlify Functions + the Claude API, proposals, diff review, and Approve → atomic GitHub commit → Netlify redeploy. |
 | 12 | **Apple-style UI Designer** (`ui-designer-appleliquid-glass`) | **Sable** | sonnet | Owns the visual language: an Apple Liquid Glass–inspired design system (materials, depth, color, type, motion, icons, dark mode), producing tokens and components that stay legible, accessible and fast on phones. |
 | 13 | **Apple-style UX Designer** (`ux-designer-applehig`) | **Wren** | sonnet | Owns the experience, following Apple's Human Interface Guidelines: flows from upload to Starter Kit, navigation, the Learn-mode teaching moments, empty and error states, install hints and accessibility-first interaction design. |
-| 14 | **QA Engineer** (`qa-engineer`) | n/a | sonnet | Owns quality: test strategy, fixtures, golden files, Playwright E2E on iPhone/Pixel profiles, axe accessibility checks, performance and file-size limits, the LLM number-leak eval and release sign-off. |
-| 15 | **Netlify Engineer** (`netlify-engineer`) | n/a | sonnet | Owns hosting and delivery: `netlify.toml`, headers and CSP, Functions config and limits, Blobs stores, environment variables and contexts, deploy previews, build pipeline, rollbacks and observability. |
-| 16 | **Frontend Engineer** (`frontend-engineer`) *(added)* | n/a | sonnet | Builds and owns the React + Vite + TypeScript app shell: routing, state, worker messaging, i18n plumbing, and turning Sable's and Wren's designs into components that every feature plugs into. |
+| 14 | **QA Engineer** (`qa-engineer`) | **Tess** | sonnet | Owns quality: test strategy, fixtures, golden files, Playwright E2E on iPhone/Pixel profiles, axe accessibility checks, performance and file-size limits, the LLM number-leak eval and release sign-off. |
+| 15 | **Netlify Engineer** (`netlify-engineer`) | **Nash** | sonnet | Owns hosting and delivery: `netlify.toml`, headers and CSP, Functions config and limits, Blobs stores, environment variables and contexts, deploy previews, build pipeline, rollbacks and observability. |
+| 16 | **Frontend Engineer** (`frontend-engineer`) *(added)* | **Rhea** | sonnet | Builds and owns the React + Vite + TypeScript app shell: routing, state, worker messaging, i18n plumbing, and turning Sable's and Wren's designs into components that every feature plugs into. |
 
 ### Who works when
 

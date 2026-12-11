@@ -10,28 +10,28 @@ and a Starter Kit download. Files are processed **in the browser only**.
 
 ## The team
 
-The project is run by 16 expert subagents in `.claude/agents/`. Each one has a model, a
-personality and a set of skills. Skills live in `.claude/skills/<skill-name>/SKILL.md` and are
+The project is run by 16 expert subagents in `.claude/agents/`. Each one has a model, a first
+name, a personality and a set of skills (see `docs/agent-brains.md`). Skills live in `.claude/skills/<skill-name>/SKILL.md` and are
 preloaded into each agent through its `skills:` field.
 
 | Agent | Model | Role |
 |---|---|---|
-| `orchestrator` | opus | Runs the team: plans, runs experts in parallel, routes handoffs, commits to `main`, reports |
-| `meta-agent` | opus | Builds and improves the agents and skills |
-| `software-architect` | opus | Module boundaries, contracts, ADRs, design reviews |
-| `data-profiling-engineer` | sonnet | DuckDB-WASM engine, parsing, Health Score, Auto-Clean, recipes |
-| `dataviz-designer` | sonnet | Chart auto-pick, dashboard, ECharts |
-| `bi-expert` | sonnet | Star schema, Power Query M, DAX, Tableau calcs, Starter Kit |
-| `insight-writer` | sonnet | EN/VI insights (code numbers, Haiku phrasing), Learn mode, UI copy |
-| `worldbank-api-integrator` | sonnet | World Bank samples via a cached proxy Function |
-| `pwa-mobile-expert` | sonnet | Installable, offline PWA on iPhone and Android |
-| `security-privacy-expert` | opus | Privacy promise, CSP, secrets, auth, agent safety; release gate |
-| `agent-console-engineer` | opus | `/agents`: chat, jobs, proposals, Approve → commit to `main` |
+| `orchestrator` (Quinn) | opus | Runs the team: plans, runs experts in parallel, routes handoffs, commits to `main`, reports |
+| `meta-agent` (Ada) | opus | Builds and improves the agents and skills |
+| `software-architect` (Ines) | opus | Module boundaries, contracts, ADRs, design reviews |
+| `data-profiling-engineer` (Linh) | sonnet | DuckDB-WASM engine, parsing, Health Score, Auto-Clean, recipes |
+| `dataviz-designer` (Flo) | sonnet | Chart auto-pick, dashboard, ECharts |
+| `bi-expert` (Minh) | opus | Star schema, Power Query M, DAX, Tableau calcs, Starter Kit |
+| `insight-writer` (Thu) | sonnet | EN/VI insights (code numbers, Haiku phrasing), Learn mode, UI copy |
+| `worldbank-api-integrator` (Bao) | haiku | World Bank samples via a cached proxy Function |
+| `pwa-mobile-expert` (Kai) | sonnet | Installable, offline PWA on iPhone and Android |
+| `security-privacy-expert` (Vera) | opus | Privacy promise, CSP, secrets, auth, agent safety; release gate |
+| `agent-console-engineer` (Otto) | opus | `/agents`: chat, jobs, proposals, Approve → commit to `main` |
 | `ui-designer-appleliquid-glass` (Sable) | sonnet | Liquid Glass-style visual design system |
 | `ux-designer-applehig` (Wren) | sonnet | Apple HIG flows, interaction, accessibility-first UX |
-| `qa-engineer` | sonnet | Tests, E2E on phones, axe, cross-tool checks; release sign-off |
-| `netlify-engineer` | sonnet | Netlify Free plan hosting, Functions, Blobs, env vars, deploys |
-| `frontend-engineer` | sonnet | React app shell, routing, state, i18n, components |
+| `qa-engineer` (Tess) | sonnet | Tests, E2E on phones, axe, cross-tool checks; release sign-off |
+| `netlify-engineer` (Nash) | sonnet | Netlify Free plan hosting, Functions, Blobs, env vars, deploys |
+| `frontend-engineer` (Rhea) | sonnet | React app shell, routing, state, i18n, components |
 
 ## Knowledge
 
