@@ -8,9 +8,9 @@ import assert from 'node:assert/strict';
 const STATUS = /^Status: (proposed|accepted|deprecated|superseded by (\d{4}))$/m;
 // Owner decisions an accepted ADR may not contradict (docs/decisions.md). Phrases, not single words.
 const CONTRADICTS = [
-  [/\b(upload|send|post)s? (the )?(file|rows|dataset)s? to (a |the )?(backend|server)/i, 'D1: files are processed in the browser only'],
-  [/\b(parse|process)\w* (the )?files? on (a |the )?server/i, 'D1: files are processed in the browser only'],
-  [/\bNetlify Pro\b|\bPro plan\b/i, 'D0: stay on the Netlify Free plan'],
+  [/\b(upload|send|post)s? (the )?(file|rows|dataset)s? to (a |the )?(backend|server)/i, 'D0: files are processed in the browser only'],
+  [/\b(parse|process)\w* (the )?files? on (a |the )?server/i, 'D0: files are processed in the browser only'],
+  [/\bNetlify Pro\b|\bPro plan\b/i, 'D10: stay on the Netlify Free plan'],
   [/\b(pricing|payment|subscription) page/i, 'D11: no pricing or payment pages'],
   [/\bGitHub App\b/i, 'D3: fine-grained PAT, not a GitHub App'],
   [/\bdeploy previews?\b.*\b(enable|turn on)/i, 'D2: Deploy Previews stay off'],
@@ -18,7 +18,8 @@ const CONTRADICTS = [
 
 export function lint(dir) {
   const errs = [];
-  const files = readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
+  // README.md is the ADR index (docs/adr/README.md), not an ADR.
+  const files = readdirSync(dir).filter((f) => f.endsWith('.md') && f.toLowerCase() !== 'readme.md').sort();
   const nums = files.map((f) => f.slice(0, 4));
   files.forEach((f, i) => {
     const t = readFileSync(path.join(dir, f), 'utf8');
@@ -44,8 +45,9 @@ if (process.argv[2]) { const e = lint(process.argv[2]); console.log(e.join('\n')
 assert.deepEqual(lint(path.join(here, 'fixtures/adr')), []);
 const bad = lint(path.join(here, 'fixtures/adr-bad'));
 for (const want of ['0003-pro-plan.md: numbering gap', 'superseded by 0009, which does not exist', 'missing or empty "## Consequences"',
-  'Decision should be active voice', 'Decision is bullet fragments', 'contradicts D1'])
+  'Decision should be active voice', 'Decision is bullet fragments', 'contradicts D0'])
   assert.ok(bad.some((x) => x.includes(want)), `missed: ${want}\n${bad.join('\n')}`);
 // A superseded ADR may mention what it reversed; only live decisions are checked for contradictions.
-assert.ok(!bad.some((x) => x.includes('0003') && x.includes('D0')));
-console.log(`PASS: 3 good ADRs clean (incl. a supersede chain); ${bad.length} problems found in the bad set`);
+assert.ok(!bad.some((x) => x.includes('0003') && x.includes('D10')));
+assert.ok(!lint(path.join(here, 'fixtures/adr')).some((x) => x.startsWith('README.md')), 'README.md must be skipped');
+console.log(`PASS: 3 good ADRs clean (incl. a supersede chain, README.md skipped); ${bad.length} problems found in the bad set`);

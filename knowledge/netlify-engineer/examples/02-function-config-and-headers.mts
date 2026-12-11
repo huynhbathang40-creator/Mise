@@ -24,7 +24,7 @@ export function makeHandler(deps: { callModel: (key: string, body: unknown) => P
     if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') return json(415, { error: 'json only' });
     const len = Number(req.headers.get('content-length') ?? '0');
     if (len > 64 * 1024) return json(413, { error: 'aggregates only; payload too large' }); // 6 MB is the platform cap
-    const key = env('ANTHROPIC_API_KEY');
+    const key = env('ANTHROPIC_INSIGHTS_KEY');                                // D15: never ANTHROPIC_API_KEY
     if (!key) return json(500, { error: 'server not configured' });          // never echo env names/values
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object') return json(400, { error: 'bad json' });
@@ -45,7 +45,7 @@ export const config: Config = {
 // ---- run it in-process -------------------------------------------------------------------
 const isMain = import.meta.url === `file://${process.argv[1]}`;
 if (isMain) {
-  process.env.ANTHROPIC_API_KEY = 'sk-test-not-real';
+  process.env.ANTHROPIC_INSIGHTS_KEY = 'sk-test-not-real';
   let seenKey = '';
   const handler = makeHandler({ callModel: async (k) => { seenKey = k; return 'Revenue rose {pct_change} in {period}.'; } });
   const ctx = { requestId: 'req_test' } as unknown as Context;

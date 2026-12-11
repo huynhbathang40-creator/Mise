@@ -13,7 +13,7 @@ from memory until supabase.com can be fetched). Decisions: `docs/decisions.md` D
 ## Fixed rules
 - **Accounts are optional.** Upload, clean, dashboard, insights and Starter Kit never ask for a login.
   Login is offered, never required, and never blocks a core flow.
-- **Supabase holds accounts only** (`auth.users`, `public.profiles`). No files, rows, recipes or dashboards.
+- **Supabase holds accounts only** (`auth.users`, `public.profiles`). No files, datasets, rows, recipes, dashboards or insights (D19).
 - **Keys:** the browser and Functions use only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`
   (public by design). **Never** set `sb_secret_…`, `service_role`, `SUPABASE_JWT_SECRET` or the Google client
   secret in the repo, Netlify or the browser. The Google client secret lives only in the Supabase dashboard.
@@ -47,7 +47,7 @@ createClient(url, publishableKey, { auth: { flowType: 'pkce' } })  // default in
 6. `role !== 'super_admin'`: 403.
 - **`auth.getClaims()` checks signature + exp only, not iss/aud** (proven in example 03). If you use it, check
   `iss` and `aud` yourself. `getSession()` is never an authorization check on the server.
-- `/api/insights` and `/api/worldbank` stay anonymous (the decisions.md reading of D17, still to be confirmed).
+- `/api/insights` and `/api/worldbank` stay anonymous (**D19**, owner-confirmed): only `/api/agents/*` requires login + `super_admin`.
 
 ## Done means
 Example-style tests for every reject path: no token, expired, wrong `iss`, wrong `aud`, anon, anonymous user,

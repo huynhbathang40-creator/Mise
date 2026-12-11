@@ -14,10 +14,20 @@ user-invocable: false
 | Sonnet 5.5 | `claude-sonnet-5-5` | $2 / $10 | Insight fallback only; build agents |
 | Opus 5.5 | `claude-opus-5-5` | $4 / $20 | Judgment agents (orchestrator, architect, security, console) |
 
-- Two Anthropic workspaces with separate keys: **insights** (public app) and **agents** (console).
-  The owner sets the spend limit on the console workspace (D5).
-- Agent chat uses each agent's own model from its file (D5); long jobs cap `max_tokens`, turns
-  (≈ 40) and a daily token budget counter in Blobs with a hard stop.
+- **One Anthropic workspace, $10/month spend limit (D15)**, set by the owner in the Claude Console. It holds
+  **two API keys**: `ANTHROPIC_INSIGHTS_KEY` (read only by `insights`) and `ANTHROPIC_AGENT_KEY` (read only by
+  `agents-chat` and `job-background`), for separate revocation and per-key usage. **`ANTHROPIC_API_KEY` is never
+  set** (the SDK would pick it up silently and skip a budget counter); build clients with an explicit `apiKey`.
+- **Daily token budgets in Blobs, hard stop (D15, docs/08 §5.11):** store `budget` (store names cannot contain
+  `/`), keys `insights/<UTC date>` = 100,000 (`INSIGHTS_DAILY_TOKEN_BUDGET`) and `agents/<UTC date>` = 300,000
+  (`AGENTS_DAILY_TOKEN_BUDGET`). **Reserve before the call** (input bytes / 3 + `max_tokens`) with a strong read
+  and an `onlyIfMatch` write, **settle after** with the real `usage`. Over budget: insights return
+  `{fallback: true}` (templates), the console returns 429. Haiku and the Sonnet fallback share the insights counter.
+- The workspace limit cannot tell the keys apart: a busy console day on Opus (~$2) can eat the month in ~5 days.
+  A monthly console cap (`AGENTS_MONTHLY_USD_CAP`, store `spend`, key `agents/<YYYY-MM>`) is proposed; the split
+  is an owner question (docs/08). Whether cache reads count fully is also open.
+- Agent chat uses each agent's own model from its file (D5); long jobs cap `max_tokens`, turns (≈ 40) and
+  use a task budget.
 - Prompt caching on system prompts and few-shot blocks. Send aggregates only (small payloads).
 - Log tokens per call (input/output/cached) and show "spent today / this month" in `/agents`.
 

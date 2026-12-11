@@ -7,8 +7,9 @@ Source: https://vite.dev/guide/env-and-mode (retrieved 2026-12-10). Harness vers
 - Only variables prefixed **`VITE_`** reach client code (`envPrefix` can change the prefix; never set
   it to `''`). Values are always **strings**: convert `"true"`/`"123"` yourself.
 - The docs warn: `VITE_*` must **not** contain secrets (API keys); they are bundled into the
-  source. Use serverless functions for secrets. Mise: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`,
-  `SUPABASE_JWT_*` exist only as Netlify env vars read by Functions. Never prefix them `VITE_`.
+  source. Use serverless functions for secrets. Mise: `ANTHROPIC_INSIGHTS_KEY`, `ANTHROPIC_AGENT_KEY`,
+  `GITHUB_TOKEN` exist only as Netlify env vars read by Functions (no Supabase secret or JWT secret exists at
+  all, D17; the only `VITE_` values are the public `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`). Never prefix them `VITE_`.
   On the Netlify Free plan env vars are visible to the build too (no scopes), so the
   `VITE_`-only rule plus a bundle scan (examples/02) is the protection.
 - Files: `.env`, `.env.local` (git-ignored), `.env.[mode]`, `.env.[mode].local`. Mode-specific

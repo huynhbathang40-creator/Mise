@@ -1,7 +1,7 @@
 """Example 2: prove DuckDB's quantile_cont matches Power Query's List.Percentile (ExcelInc = default),
 so the IQR outlier fences in the app and in the exported M script are identical.
 
-Run: python3 knowledge/bi-expert/examples/02-iqr-fences-match-power-query.py   (needs: pip install duckdb)
+Run: node knowledge/_harness/run-all.cjs bi-expert   (duckdb comes from knowledge/_harness/.pydeps; see setup.cjs)
 
 Reference outputs come from Microsoft's List.Percentile page (retrieved 2026-12-10):
   List.Percentile({5, 3, 1, 7, 9}, 0.25)                                            -> 3

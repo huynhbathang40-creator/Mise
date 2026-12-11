@@ -8,7 +8,10 @@ user-invocable: false
 # Claude API in Mise
 
 Docs: https://docs.claude.com/ (Messages, models, tool use, streaming, prompt caching).
-Calls happen **only in Netlify Functions**; keys are env vars; the browser never sees a key.
+Calls happen **only in Netlify Functions**; the browser never sees a key. **One workspace, two keys (D15):**
+`new Anthropic({ apiKey: requireEnv("ANTHROPIC_INSIGHTS_KEY") })` in `insights`, `ANTHROPIC_AGENT_KEY` in the
+console Functions; **`ANTHROPIC_API_KEY` is never set** and CI fails on `new Anthropic()` without `apiKey`.
+Daily budgets 100k / 300k tokens in Blobs, reserved before and settled after each call (`cost-governance`).
 
 ## Models (D4, D5)
 - Insights: **`claude-haiku-5-5` default**, `claude-sonnet-5-5` **fallback only**; template fallback always.

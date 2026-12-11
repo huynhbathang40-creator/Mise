@@ -9,9 +9,11 @@ user-invocable: false
 
 Reference: https://developer.apple.com/design/human-interface-guidelines/
 
-## Core flow (no account, no pricing)
+## Core flow (no account needed, no pricing)
 Drop/pick file (or a World Bank sample) → Health Score + issues (Learn mode) → Auto-Clean with
 before/after → Dashboard + insights → Starter Kit download → save recipe for next month.
+Accounts are optional (D17): log in / sign up / Continue with Google live outside this flow and never
+block it. Ambiguous dates (D13) add a confirm-order step before Auto-Clean.
 
 ## Principles
 - **Clarity, deference, depth:** content first; chrome recedes. One primary action per screen.

@@ -64,3 +64,19 @@ const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(bundle.mai
 await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
 ```
 The module imports `apache-arrow` as a bare specifier, so a bundler such as Vite (or an import map) has to resolve it.
+
+## Measured engine behaviours that decide SQL/M parity (added 2026-12-11)
+Sources: **measured** in `@duckdb/duckdb-wasm` 1.32.0 (engine v1.4.3) by `examples/04-engine-gotchas.mjs` (passes) and
+docs/02 (DP1, same version, 2026-12-11). The official pages could **not** be re-read on 2026-12-11 (duckdb.org did not
+resolve from the meta-agent's session); re-check them before relying on version-specific wording:
+https://duckdb.org/docs/stable/sql/functions/aggregates (quantile), https://duckdb.org/docs/stable/sql/data_types/numeric
+(DECIMAL, casts), https://duckdb.org/docs/stable/sql/functions/text (trim), https://duckdb.org/docs/stable/sql/functions/dateformat
+(strptime). The trim set comes from Unicode `PropList.txt`: https://www.unicode.org/Public/UCD/latest/ucd/PropList.txt.
+
+| Behaviour (measured) | Rule for Mise |
+|---|---|
+| `quantile_cont` on `DECIMAL(6,2)` values 1.00, 1.01, 1.02, 1.03 gives q25 `1.00` (a DECIMAL, rounded to scale 2); on `::DOUBLE` it gives `1.0075` | **Always `quantile_cont(c::DOUBLE, …)`** for IQR fences and caps, or the fences move and differ from M's `List.Percentile` |
+| A `DECIMAL` read through Arrow in JS gives the **unscaled integer** (`25.50::DECIMAL(6,2)` → `2550`; `SUMMARIZE` percentages too) | Cast to `DOUBLE` or `VARCHAR` in SQL before a number reaches the UI or a fact |
+| `trim(x)` without a second argument **keeps** U+0009-U+000D, U+0085, U+2028, U+2029; removes the other 17 White_Space chars | Never bare `trim(x)`. Use the `mise_trim` macro with the 25 code points (it keeps inner spaces, keeps `NULL`, leaves U+200B and U+FEFF alone) |
+| `TRY_CAST('2.5' AS BIGINT)` = `3` (rounds); `TRY_CAST('007' AS BIGINT)` = `7`; a 20-digit value → `NULL` | Integer only if **every** non-missing value is whole (D14a), `DECIMAL(p,0)` above 18 digits, leading zeros keep the column as text |
+| `try_strptime('05/11/2026', ['%d/%m/%Y','%m/%d/%Y'])` = 5 Nov; reversed list = 11 May; `'11/25/2026'` with `%d/%m/%Y` = `NULL` | The first matching format wins, so a list holding both orders is a silent guess (rejected by the recipe schema, D13); a contradicting value on replay must stop with a question, not become empty |

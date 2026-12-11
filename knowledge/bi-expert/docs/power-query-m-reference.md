@@ -13,7 +13,9 @@ Source: https://learn.microsoft.com/en-us/powerquery-m/table-transformcolumntype
   (not list/record/table/function). For each column the matching `.From` function is applied
   (for example `Currency.Type` → `Currency.From`).
 - Docs example: converting a date to text with `"fr-FR"` gives `"24/03/2024"`. The culture decides how values are read and written.
-  So **day-first dates and decimal commas need the right culture** (Mise uses `"vi-VN"`).
+  The culture silently decides day/month order and separators. **Superseded for Mise by D13/D14 and ADR 0007
+  (2026-12-11):** recipe columns are parsed **without** a culture argument; the date order comes from
+  `day_month_order` and separators from `number_format`, so SQL and M cannot disagree.
 
 ## List.Percentile
 Source: https://learn.microsoft.com/en-us/powerquery-m/list-percentile
@@ -27,7 +29,7 @@ Source: https://learn.microsoft.com/en-us/powerquery-m/list-percentile
   `List.Percentile({5,3,1,7,9}, {0.25,0.5,0.75}, [PercentileMode=PercentileMode.ExcelExc])` → `{2, 5, 8}`.
 - Mise: DuckDB `quantile_cont` = linear interpolation = PERCENTILE.INC = ExcelInc (the default).
   This settles the *(verify)* in docs/02. We emit `[PercentileMode=PercentileMode.ExcelInc]` explicitly anyway,
-  for readability. The example `examples/iqr-fences-match.md` checks the numbers.
+  for readability. `examples/02-iqr-fences-match-power-query.py` checks the numbers.
 
 ## Csv.Document
 Source: https://learn.microsoft.com/en-us/powerquery-m/csv-document

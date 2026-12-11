@@ -66,7 +66,7 @@ examples with `node knowledge/_harness/run-all.cjs` (after `npm ci` in `knowledg
 - Static PWA on Netlify, **Free plan**. All file processing happens in the browser: DuckDB-WASM,
   single-threaded, in a worker.
 - **Netlify Functions only for the Claude API, GitHub and the whitelisted World Bank proxy.**
-  There are no other servers, and Netlify Blobs is the only server state.
+  There are no other servers. Netlify Blobs is the only app server state, and Supabase holds account data only (`auth.users`, `profiles`; D19).
 - Only the schema and aggregates are sent to the AI. The app keeps the "What we send" panel and
   the AI-off toggle.
 - Insights: `claude-haiku-5-5` by default, `claude-sonnet-5-5` only as a fallback, and template

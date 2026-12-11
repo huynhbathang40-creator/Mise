@@ -9,7 +9,9 @@ user-invocable: false
 
 Pipeline (GitHub Actions on push + the Netlify build itself):
 1. Lint, typecheck, Vitest (unit + golden files), locale key check.
-2. `vite build` → **secret scan of `dist/`** (`sk-ant-`, `github_pat_`, `ghp_`, `SUPABASE_SERVICE`) → fail on hit.
+2. `vite build` → **secret scan of `dist/`** (`sk-ant-`, `github_pat_`, `ghp_`, `sb_secret_`, `service_role`,
+   `GOCSPX-`, a file named `agents.json`, any `prompt_sha`, the `## Before you answer` sentinel) → fail on hit
+   (D15, ADR 0004). The Netlify build runs in an **empty environment** (Free plan has no env scopes).
 3. Playwright (iPhone + Pixel + desktop) with axe against `vite preview`.
 4. Netlify production build runs steps 1-2 too; **a failing build never publishes**, so the last
    good deploy stays live.

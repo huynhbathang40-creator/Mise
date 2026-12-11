@@ -72,6 +72,7 @@ That fits Agent Console chat turns. Longer agent jobs go to background functions
 - **What this means for Mise:** the two rules go on the two paths that spend Anthropic money:
   `/api/insights` and `/api/agents/chat`.
   The other Functions (`/api/worldbank`, `/api/agents/jobs*`, `/api/agents/approve`) need their own
-  limits: a Supabase login check plus a counter in Blobs, and the Anthropic workspace spend limit
-  as the backstop.
+  limits: a counter in Blobs (per IP for `/api/worldbank`, per user for the console routes, which also
+  check the Supabase token and `profiles.role`), the daily token budgets in Blobs and the one workspace's
+  $10 spend limit as the backstop (D15, D17).
   This settles the "*(verify)* rate limiting on Free" open question in `docs/07`.

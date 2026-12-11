@@ -14,7 +14,7 @@ const SECRET = 'sk-ant-FAKE-0000-must-never-ship';
 const out = mkdtempSync(path.join(tmpdir(), 'mise-env-'));
 const envFile = path.join(root, '.env.production.local');
 writeFileSync(envFile, `VITE_APP_TITLE=Mise\nGITHUB_TOKEN=github_pat_FAKE_also_never\n`);
-process.env.ANTHROPIC_API_KEY = SECRET;           // like a Netlify env var visible to the build
+process.env.ANTHROPIC_INSIGHTS_KEY = SECRET;           // like a Netlify env var visible to the build
 process.env.OUT_DIR = out;
 try {
   await build({ root, configFile: path.join(root, 'vite.config.mjs') });
@@ -22,7 +22,7 @@ try {
   const walk = (d) => readdirSync(d).forEach((f) => { const p = path.join(d, f); statSync(p).isDirectory() ? walk(p) : files.push(p); });
   walk(out);
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
-  assert.ok(!all.includes(SECRET), 'ANTHROPIC_API_KEY leaked into the bundle');
+  assert.ok(!all.includes(SECRET), 'ANTHROPIC_INSIGHTS_KEY leaked into the bundle');
   assert.ok(!all.includes('github_pat_'), 'GITHUB_TOKEN from .env leaked into the bundle');
   assert.ok(all.includes('"Mise"') || all.includes('`Mise`') || all.includes("'Mise'"), 'VITE_APP_TITLE should be inlined');
   assert.ok(readFileSync(path.join(out, 'index.html'), 'utf8').includes('<title>Mise</title>'), '%VITE_APP_TITLE% in HTML');
