@@ -25,6 +25,7 @@ work around them.
 | D16 | 2026-12-11 | **PWA (interview 05):** `start_url` is `"/"`. Caching the **public World Bank sample datasets** offline in the service worker is allowed as a **documented exception**; **no other `/api/*` response is ever cached**. |
 | D17 | 2026-12-11 | **Optional end-user accounts with Supabase Auth.** Sign up, log in, log out and forgot password with **email and password**, plus **Continue with Google** (`signInWithOAuth`, provider `google`). **Upload, clean, dashboard, insights and Starter Kit need no account.** A **`public.profiles` table** linked to `auth.users` has a **`role` column (default `user`)** with **row level security**: people read only their own row and **can never change their role**; the role is changed only by the owner through SQL or the Supabase dashboard, so a new sign-up can never become `super_admin`. **Only `super_admin` can open `/agents`, chat with agents or Approve.** Every Netlify Function that serves the Agent Console checks the **Supabase access token and the role on every request**. The app and Functions use **only the Supabase project URL and the publishable key, never the secret (service-role) key.** A new **`supabase-auth-engineer`** agent owns this area. Replaces "End users need no account" (D11) and amends D0 and D1. |
 | D18 | 2026-12-11 | **Interview follow-ups:** the suggested next steps from all five interviews are part of the plan ([build-plan.md](build-plan.md)). Documentation, decisions, agents, skills and knowledge are done first; **no app code is built yet.** |
+| D19 | 2026-12-11 | **Owner confirmed two readings of D17.** (1) **Only the Agent Console Functions (`/api/agents/*`) require a Supabase login and the `super_admin` role.** `/api/insights` and `/api/worldbank` **stay anonymous**, protected by per-IP rate limits and the daily token budgets in Netlify Blobs (D15). (2) **Supabase stores account data only:** `auth.users` and the `public.profiles` role table. **Never user files, datasets, recipes or insights.** |
 
 ## Consequences for the build
 
@@ -41,14 +42,18 @@ work around them.
   public. **The secret / service-role key is never set anywhere** (not in the browser, not in Functions).
   *(Changed 2026-12-11: previously the role was read from `app_metadata`.)*
 - **Public Functions stay anonymous:** `/api/insights` and `/api/worldbank` do not require a login,
-  because every core feature works without an account (D17). They keep their rate limits and budgets (D15).
-  *(Interpretation of D17's "every Netlify Function"; to be confirmed by the owner.)*
+  because every core feature works without an account (D17). They are protected by per-IP rate limits and
+  the daily token budgets in Netlify Blobs (D15). *(Confirmed by the owner, D19.)*
 - **Supabase holds accounts only:** `auth.users` and `public.profiles` (id, role, timestamps). No user
-  files, rows, recipes or dashboards are stored in Supabase; recipes stay in IndexedDB.
+  files, datasets, rows, recipes, dashboards or insights are ever stored in Supabase; recipes stay in
+  IndexedDB. *(Confirmed by the owner, D19.)*
 - **Spend (D15):** one Anthropic workspace, $10/month spend limit set by the owner in the Anthropic
-  Console. Two Blobs counters with a hard stop: `budget/insights/<UTC date>` (100,000 tokens) and
-  `budget/agents/<UTC date>` (300,000 tokens). Key variable naming under one workspace is re-checked by
-  `security-privacy-expert` (interview 04 used two keys) and recorded here when done.
+  Console. Two Blobs counters with a hard stop, in store `budget`: keys `insights/<UTC date>` (100,000
+  tokens) and `agents/<UTC date>` (300,000 tokens), reserve-then-settle with strong consistency (Blobs store
+  names cannot contain `/`). **Two API keys in the one workspace:** `ANTHROPIC_INSIGHTS_KEY` (insights) and
+  `ANTHROPIC_AGENT_KEY` (Agent Console), so one can be revoked alone. **`ANTHROPIC_API_KEY` and
+  `ANTHROPIC_AUTH_TOKEN` are never set**, so a client built without an explicit key fails instead of
+  charging the wrong path. *(Settled by security-privacy-expert, docs/08 §5.10–5.11.)*
 - **Approve flow:** re-validate the proposal → atomic commit to `main` (Git Data API: blobs → tree →
   commit → `PATCH refs/heads/main`, `force: false`; on a fast-forward failure mark the proposal
   "stale") → Netlify builds production from the push. **Rollback** = Netlify instant rollback to
