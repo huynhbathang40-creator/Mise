@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { matches } from './toml.ts';
+import fallback, { config as fallbackConfig } from '../../netlify/functions/api-fallback.mts';
 import type { NetlifyToml } from './toml.ts';
 
 export const SITE_FILES: Record<string, { type: string; body: string }> = {
@@ -27,6 +28,22 @@ export const SITE_FILES: Record<string, { type: string; body: string }> = {
 export async function startSite(cfg: NetlifyToml, files = SITE_FILES): Promise<{ url: string; stop(): Promise<void> }> {
   const server: Server = createServer((req, res) => {
     const reqPath = new URL(req.url ?? '/', 'http://x').pathname;
+    // Functions: Mise's real Functions answer on their paths (a JSON 401/405 stand-in, never HTML); the fallback Function answers
+    // every other /api/* path with its real response (JSON 404 + nosniff + no-store). No netlify.toml header applies to either.
+    if (reqPath === '/api' || reqPath.startsWith('/api/')) {
+      req.resume();
+      const excluded = (fallbackConfig.excludedPath as string[]).some((p) => matches(p, reqPath));
+      if (excluded) {
+        res.writeHead(401, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.end('{"error":"unauthorized"}');
+        return;
+      }
+      void fallback().then(async (r) => {
+        res.writeHead(r.status, Object.fromEntries(r.headers));
+        res.end(req.method === 'HEAD' ? undefined : await r.text());
+      });
+      return;
+    }
     const direct = reqPath === '/' ? '/index.html' : reqPath;
     let status = 200;
     let file = files[direct];

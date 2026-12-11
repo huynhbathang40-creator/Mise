@@ -292,7 +292,7 @@ Why each CSP directive, and how sure we are:
 
 Netlify processes redirect rules **top to bottom, first match wins [M]**. The catch-all must be last, and must never turn an `/api/*` or `/auth/v1/*` miss into an HTML 200 (which would make a broken Function look like success and would feed `index.html` to a JSON client).
 
-Order **[VS1, docs/08 §5.9]**, extended for docs/11 and VS2: the auth proxy rules (200, force) first, then a 404 guard for every other `/auth/v1/*` path; then, **only if the owner accepts account deletion**, the exact path `/rest/v1/rpc/delete_my_account` (200, force); then the **`/rest/*` 404 guard, always on, whether or not the delete rule exists** [VS2: the guard is what keeps `/rest/v1/*` from ever answering with the SPA's HTML 200 or reaching Supabase]; then `/api/*`; then `/agents` (the separate HTML entry, ADR 0003); then the SPA fallback last. The three account routes (`/account/callback`, `/account/confirm`, `/account/reset` [SA1]) need **no rule of their own under path A**: they are SPA routes and fall to the last rule. Under path B `/account/*` joins the list as its own HTML entry (`account.html`).
+Order **[VS1, docs/08 §5.9]**, extended for docs/11 and VS2: the auth proxy rules (200, force) first, then a 404 guard for every other `/auth/v1/*` path; then, **only if the owner accepts account deletion**, the exact path `/rest/v1/rpc/delete_my_account` (200, force); then the **`/rest/*` 404 guard, always on, whether or not the delete rule exists** [VS2: the guard is what keeps `/rest/v1/*` from ever answering with the SPA's HTML 200 or reaching Supabase]; then `/agents` (the separate HTML entry, ADR 0003); then the SPA fallback last. **There is no `/api/*` redirect** (a forced one shadowed the Functions in production, 2026-12-11): unknown `/api/*` paths are answered by the `api-fallback` Function, see rule 2. The three account routes (`/account/callback`, `/account/confirm`, `/account/reset` [SA1]) need **no rule of their own under path A**: they are SPA routes and fall to the last rule. Under path B `/account/*` joins the list as its own HTML entry (`account.html`).
 
 ```toml
 # 1. Same-site Supabase Auth proxy (D15/D16 plan). Placeholder: real project ref goes here by the owner.
@@ -349,13 +349,11 @@ Order **[VS1, docs/08 §5.9]**, extended for docs/11 and VS2: the auth proxy rul
   status = 404
   force = true
 
-# 2. API misses are real 404s, never HTML. Functions with a custom `path` are matched before redirects [M],
-#    so this rule only fires for unknown /api/* paths. [U] verify with the route checks below.
-[[redirects]]
-  from = "/api/*"
-  to = "/api-not-found"          # a tiny static JSON-ish file or a 404 page in public/
-  status = 404
-  force = true
+# 2. NO /api/* rule (fixed 2026-12-11). A forced /api/* 404 matched BEFORE the Functions' config.path routes in production
+#    (every /api/* call 404'd, has_function_invocation=false). Netlify's docs do not say how redirects rank against Function paths,
+#    so the two must never overlap. Unknown /api/* paths go to netlify/functions/api-fallback.mts (path "/api/*", JSON 404 with its
+#    own nosniff/no-store), whose `excludedPath` lists every real Function path (documented option). tests/build/function-paths.test.ts
+#    reads every Function config and fails if any redirect covers a Function path or the exclusion list drifts.
 
 # 3. Agent Console entry (ADR 0003): its own HTML entry, not the public index.html. Both lines: whether
 #    "/agents/*" also matches the bare "/agents" is [U]; the bare line makes it certain.
@@ -672,7 +670,7 @@ The service worker source (`src/sw/`, name set by PW1) is on the console deny li
 - **Path switch:** T2, T5, T6 (a shared-cache hit), T7 (a or b), or T4 with `bad_oauth_state`, means path B; T9 (proxied HTML) means narrow the rewrite first, then path B [VS2]. The account URLs (`/account/callback`, `/account/confirm`, `/account/reset`) are the same in A and B.
 - Netlify Blobs for rate and budget counters, the World Bank cache, agent jobs and proposals. Counters are reserve-then-settle with strong consistency and ETags; store `budget`, keys `insights/<date>` and `agents/<date>` **[VS1]**.
 - **One CSP per route.** Path A: one `/*` rule. Path B (only if T2, T5, T6, T7 or T4 `bad_oauth_state` fail): non-overlapping path lists, `/account/*` and `/agents/*` with the Supabase origin, everything else `'self'`, and no catch-all rewrite **[VS1, ADR 0003]**.
-- Redirect order (path A): the nine exact `/auth/v1/<endpoint>` proxy rules (200, force; proposed, recommended) then `/auth/v1/*` (404 guard), [optional: `/rest/v1/rpc/delete_my_account` exact (200, force)], then `/rest/*` (404, **always on**), `/api/*` (404), `/agents`, SPA fallback last. Path B drops the proxy rules (not the `/rest/*` guard) and adds `/account/*` after `/agents`, with no catch-all [VS2].
+- Redirect order (path A): the nine exact `/auth/v1/<endpoint>` proxy rules (200, force; proposed, recommended) then `/auth/v1/*` (404 guard), [optional: `/rest/v1/rpc/delete_my_account` exact (200, force)], then `/rest/*` (404, **always on**), `/agents`, SPA fallback last. Path B drops the proxy rules (not the `/rest/*` guard) and adds `/account/*` after `/agents`, with no catch-all [VS2].
 - Key names: `ANTHROPIC_INSIGHTS_KEY`, `ANTHROPIC_AGENT_KEY`; `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are never set; Supabase names `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` **[VS1]**.
 - Secrets live only in Netlify env vars (the Google client secret only in the Supabase dashboard). Because Free has no scopes, **the build runs in an empty environment**.
 - Agent prompts are bundled into Functions, never into `dist/` (ADR 0004).

@@ -160,17 +160,21 @@ suite('netlify.toml (path B)', () => {
     });
 
     it('keeps the contract order: guards, /agents, /account, public routes', () => {
-      const order = ['/auth/v1/*', '/rest/*', '/api/*', '/agents', '/agents/*', '/account', '/account/*', '/clean'].map(idx);
+      const order = ['/auth/v1/*', '/rest/*', '/agents', '/agents/*', '/account', '/account/*', '/clean'].map(idx);
       expect(order.every((i) => i >= 0)).toBe(true);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
     });
 
     it('forces every 404 guard, and routes /agents and /account to their own entries', () => {
-      for (const from of ['/auth/v1/*', '/rest/*', '/api/*']) expect(reds[idx(from)]).toMatchObject({ status: 404, force: true });
+      for (const from of ['/auth/v1/*', '/rest/*']) expect(reds[idx(from)]).toMatchObject({ status: 404, force: true });
       expect(reds[idx('/agents')]).toMatchObject({ to: '/agents.html', status: 200 });
       expect(reds[idx('/agents/*')]).toMatchObject({ to: '/agents.html', status: 200 });
       expect(reds[idx('/account')]).toMatchObject({ to: '/account.html', status: 200 });
       expect(reds[idx('/account/*')]).toMatchObject({ to: '/account.html', status: 200 });
+    });
+
+    it('has no redirect that touches /api/* (unknown API paths are answered by the api-fallback Function)', () => {
+      expect(reds.filter((r) => r.from.startsWith('/api') || r.to.startsWith('/api/'))).toEqual([]);
     });
 
     it('has no /* catch-all (an HTML answer on an unlisted path would carry no CSP)', () => {

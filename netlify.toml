@@ -34,7 +34,7 @@
   directory = "netlify/functions"   # outside publish; the agent-safety deny-listed path
   node_bundler = "esbuild"
 
-# ---- Redirects: first match wins. Functions with a custom `path` are matched before these. ----
+# ---- Redirects: first match wins. Do NOT assume Functions with a custom `path` win over a redirect: they did not (forced rule). ----
 # Function rate limits (2 on Free) live in config.rateLimit inside the Function files, not here.
 
 # 1. Path B has no auth proxy: the browser talks to Supabase directly from account.html and agents.html. Any /auth/v1/* path
@@ -52,12 +52,10 @@
   status = 404
   force = true
 
-# 3. Unknown /api/* paths are real 404s, never HTML.
-[[redirects]]
-  from = "/api/*"
-  to = "/api-not-found.json"
-  status = 404
-  force = true
+# 3. There is NO /api/* rule here. A forced `/api/*` redirect won over the Functions' config.path routes in production (every
+#    /api/* call 404'd with no invocation). Unknown /api/* paths are answered by netlify/functions/api-fallback.mts (JSON 404),
+#    which excludes every real Function path, so no two routes overlap. /auth/v1/* and /rest/* have no Function, so their forced
+#    404 guards above cannot shadow anything (tests/build/function-paths.test.ts fails if a forced rule ever covers a Function).
 
 # 4. Agent Console entry (ADR 0003). Both lines: whether /agents/* also matches the bare /agents is [U] (check-headers.sh).
 [[redirects]]
