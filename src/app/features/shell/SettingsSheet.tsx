@@ -54,7 +54,7 @@ export function SettingsSheet({ onClose, onOpenSend }: { onClose(): void; onOpen
       <section className="stack" aria-labelledby="set-acc">
         <h3 id="set-acc">{t('settings.account')}</h3>
         <p className="text-secondary">{t('settings.account.hint')}</p>
-        <AccountStatus />
+        <AccountStatus variant="row" />
       </section>
       <section className="stack" aria-labelledby="set-data">
         <h3 id="set-data">{t('settings.data')}</h3>

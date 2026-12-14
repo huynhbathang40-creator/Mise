@@ -12,6 +12,8 @@
   "lang.vi": "VI",
   "lang.en.full": "English",
   "lang.vi.full": "Tiếng Việt",
+  "theme.toDark": "Chuyển sang giao diện tối",
+  "theme.toLight": "Chuyển sang giao diện sáng",
   "footer.label": "Chân trang",
   "footer.howItWorks": "Cách hoạt động",
   "footer.resources": "Tài nguyên",

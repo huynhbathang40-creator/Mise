@@ -47,6 +47,7 @@ function AccountShell() {
           full: t(code === 'en' ? 'lang.en.full' : 'lang.vi.full'),
         }))}
         onLocaleChange={setLocale}
+        themeLabels={{ toDark: t('theme.toDark'), toLight: t('theme.toLight') }}
       />
       <main id="main" ref={main} tabIndex={-1} className="app-main">
         <Outlet />

@@ -131,16 +131,24 @@ function Shell() {
             full: t(code === 'en' ? 'lang.en.full' : 'lang.vi.full'),
           }))}
           onLocaleChange={setLocale}
+          themeLabels={{ toDark: t('theme.toDark'), toLight: t('theme.toLight') }}
           actions={
             <>
-              <AccountStatus />
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="icon-btn"
+                aria-label={t('nav.settings')}
+                title={t('nav.settings')}
                 onClick={() => setSheet('settings')}
               >
-                {t('nav.settings')}
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                  <path
+                    fill="currentColor"
+                    d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.7h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"
+                  />
+                </svg>
               </button>
+              <AccountStatus />
             </>
           }
         />

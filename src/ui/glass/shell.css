@@ -3,9 +3,29 @@
   padding-inline: max(var(--space-4), var(--safe-left)) max(var(--space-4), var(--safe-right)); }
 .site-brand { order: 1; margin: 0; font-size: var(--text-title3); font-weight: var(--weight-semibold); }
 .site-brand a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--accent); text-decoration: none; }
-.lang-switch { order: 2; display: flex; gap: var(--space-1); }
-.lang-switch .btn { min-width: var(--target); min-height: var(--target); padding-inline: var(--space-3); }
-.lang-switch .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* Right-hand tools (Chrome-style): theme button, EN/VI segmented switch, settings, account avatar. */
+.site-tools { order: 2; display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.site-actions { display: flex; align-items: center; gap: var(--space-2); }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--target); height: var(--target); padding: 0;
+  border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn:focus-visible, .lang-switch button:focus-visible, .avatar:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* EN/VI: one pill with a thumb that slides to the chosen language. */
+.lang-switch { position: relative; display: grid; grid-template-columns: repeat(var(--seg-count, 2), minmax(0, 1fr)); width: calc(var(--seg-count, 2) * 44px);
+  height: 36px; padding: 3px; border-radius: var(--radius-pill); background: var(--surface-2); border: 1px solid var(--separator); isolation: isolate; }
+.lang-switch::before { content: ""; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--seg-count, 2));
+  border-radius: var(--radius-pill); background: var(--accent); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transform: translateX(calc(var(--seg-index, 0) * 100%)); transition: transform var(--duration-base) var(--ease-spring); }
+.lang-switch button { min-width: 0; height: 100%; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-secondary);
+  font: inherit; font-size: var(--text-footnote, 0.875rem); font-weight: var(--weight-semibold); cursor: pointer; transition: color var(--duration-base) var(--ease-standard); }
+.lang-switch button[aria-pressed="true"] { color: var(--on-accent); }
+/* Account avatar: a round initial like a browser profile button. */
+.account-status .avatar { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%;
+  text-decoration: none; font-weight: var(--weight-semibold); font-size: 1rem; line-height: 1; }
+.account-status .avatar-in { background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--accent); }
+.account-status .avatar-out { background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--border); }
+.account-status .avatar:hover { filter: brightness(1.08); }
 .site-nav { order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; padding: 3px; margin: -3px; scrollbar-width: none; }
 .site-nav::-webkit-scrollbar { display: none; }
 .site-nav ul { display: flex; flex-wrap: nowrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
@@ -16,7 +36,7 @@
 @media (min-width: 768px) {
   .site-header { flex-wrap: nowrap; gap: var(--space-6); }
   .site-nav { order: 2; flex: 1 1 auto; }
-  .lang-switch { order: 3; }
+  .site-tools { order: 3; }
 }
 .app-main { padding-block: var(--space-5) var(--space-10); }
 .site-footer { display: grid; gap: var(--space-2); padding: var(--space-5) max(var(--space-4), var(--safe-left)) calc(var(--space-5) + var(--safe-bottom));

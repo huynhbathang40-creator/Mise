@@ -5,8 +5,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../ui/tokens/tokens.css';
 import '../ui/glass/glass.css';
+import { applySavedTheme } from '../ui/theme.ts';
 import { Gate } from './gate.tsx';
 
+applySavedTheme();
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 createRoot(root).render(

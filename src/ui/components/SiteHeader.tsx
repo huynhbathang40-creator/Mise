@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { Locale } from '../../locales/index.ts';
+import { useTheme } from '../theme.ts';
 
 /** Router-agnostic link: src/app/router.tsx supplies the implementation (react-router stays out of src/ui). */
 export type LinkComponent = ComponentType<{ to: string; className?: string; children: ReactNode }>;
@@ -18,11 +19,34 @@ export interface SiteHeaderProps {
   locale: Locale;
   languages: readonly { code: Locale; short: string; full: string }[];
   onLocaleChange: (next: Locale) => void;
-  /** Extra controls at the end of the bar (account status, settings button). */
+  /** Accessible names for the light/dark button. */
+  themeLabels: { toDark: string; toLight: string };
+  /** Extra controls at the right end of the bar (settings button, account avatar). */
   actions?: ReactNode;
 }
 
+function SunIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="4.2" fill="currentColor" />
+      <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
+      </g>
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+      <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function SiteHeader(p: SiteHeaderProps) {
+  const { theme, toggle } = useTheme();
+  const active = Math.max(0, p.languages.findIndex((l) => l.code === p.locale));
   return (
     <header className="glass-bar top site-header">
       <p className="site-brand">
@@ -37,22 +61,37 @@ export function SiteHeader(p: SiteHeaderProps) {
           ))}
         </ul>
       </nav>
-      <div role="group" aria-label={p.langLabel} className="lang-switch">
-        {p.languages.map((l) => (
-          <button
-            key={l.code}
-            type="button"
-            className="btn btn-secondary"
-            lang={l.code}
-            aria-label={`${l.short} – ${l.full}`}
-            aria-pressed={p.locale === l.code}
-            onClick={() => p.onLocaleChange(l.code)}
-          >
-            {l.short}
-          </button>
-        ))}
+      <div className="site-tools">
+        <button
+          type="button"
+          className="icon-btn theme-toggle"
+          aria-label={theme === 'dark' ? p.themeLabels.toLight : p.themeLabels.toDark}
+          title={theme === 'dark' ? p.themeLabels.toLight : p.themeLabels.toDark}
+          onClick={toggle}
+        >
+          {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+        </button>
+        <div
+          role="group"
+          aria-label={p.langLabel}
+          className="lang-switch"
+          style={{ '--seg-count': p.languages.length, '--seg-index': active } as React.CSSProperties}
+        >
+          {p.languages.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              lang={l.code}
+              aria-label={`${l.short} – ${l.full}`}
+              aria-pressed={p.locale === l.code}
+              onClick={() => p.onLocaleChange(l.code)}
+            >
+              {l.short}
+            </button>
+          ))}
+        </div>
+        {p.actions && <div className="site-actions">{p.actions}</div>}
       </div>
-      {p.actions && <div className="site-actions">{p.actions}</div>}
     </header>
   );
 }

@@ -6,6 +6,7 @@ import '../ui/tokens/tokens.css';
 import '../ui/glass/glass.css';
 import '../ui/components/components.css';
 import './app.css';
+import { applySavedTheme } from '../ui/theme.ts';
 import { createAccountRouter } from './account-router.tsx';
 
 function AccountApp() {
@@ -13,6 +14,7 @@ function AccountApp() {
   return <RouterProvider router={router} />;
 }
 
+applySavedTheme();
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root');
 createRoot(root).render(
