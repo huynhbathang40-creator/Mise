@@ -25,6 +25,20 @@ export interface SiteHeaderProps {
   actions?: ReactNode;
 }
 
+/** The Mise mark: five bars whose tops trace an "M" (same drawing as public/icons/mise.svg). */
+function MiseMark() {
+  return (
+    <svg className="site-mark" viewBox="0 0 100 100" width="28" height="28" aria-hidden="true" focusable="false">
+      <rect width="100" height="100" rx="22" fill="#1f6f5c" />
+      <rect x="19.50" y="28" width="8" height="44" rx="2" fill="#ffffff" />
+      <rect x="32.75" y="41" width="8" height="31" rx="2" fill="#9fe3cc" />
+      <rect x="46.00" y="52" width="8" height="20" rx="2" fill="#9fe3cc" />
+      <rect x="59.25" y="41" width="8" height="31" rx="2" fill="#9fe3cc" />
+      <rect x="72.50" y="28" width="8" height="44" rx="2" fill="#ffffff" />
+    </svg>
+  );
+}
+
 function SunIcon() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
@@ -50,7 +64,10 @@ export function SiteHeader(p: SiteHeaderProps) {
   return (
     <header className="glass-bar top site-header">
       <p className="site-brand">
-        <p.Link to="/">{p.appName}</p.Link>
+        <p.Link to="/">
+          <MiseMark />
+          {p.appName}
+        </p.Link>
       </p>
       <nav aria-label={p.navLabel} className="site-nav">
         <ul>
